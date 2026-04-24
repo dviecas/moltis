@@ -57,6 +57,13 @@ ARG MOLTIS_VERSION
 ENV MOLTIS_VERSION=${MOLTIS_VERSION}
 RUN ./scripts/cargo-build-moltis.sh --release
 
+# Create artifacts directory and copy built files before cache mount can shadow them
+RUN mkdir -p /build/artifacts && \
+    cp /build/target/release/moltis /build/artifacts/ && \
+    cp /build/target/wasm32-wasip2/release/moltis_wasm_calc.wasm /build/artifacts/ && \
+    cp /build/target/wasm32-wasip2/release/moltis_wasm_web_fetch.wasm /build/artifacts/ && \
+    cp /build/target/wasm32-wasip2/release/moltis_wasm_web_search.wasm /build/artifacts/
+
 # Runtime stage
 FROM debian:bookworm-slim
 
@@ -104,12 +111,12 @@ RUN groupadd -f docker && \
     usermod -aG docker moltis && \
     echo "moltis ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/moltis
 
-# Copy binary from builder
-COPY --from=builder /build/target/release/moltis /usr/local/bin/moltis
+# Copy binary and WASM artifacts from dedicated artifacts directory
+COPY --from=builder /build/artifacts/moltis /usr/local/bin/moltis
 COPY --from=builder /build/crates/web/src/assets /usr/share/moltis/web
-COPY --from=builder /build/target/wasm32-wasip2/release/moltis_wasm_calc.wasm /usr/share/moltis/wasm/
-COPY --from=builder /build/target/wasm32-wasip2/release/moltis_wasm_web_fetch.wasm /usr/share/moltis/wasm/
-COPY --from=builder /build/target/wasm32-wasip2/release/moltis_wasm_web_search.wasm /usr/share/moltis/wasm/
+COPY --from=builder /build/artifacts/moltis_wasm_calc.wasm /usr/share/moltis/wasm/
+COPY --from=builder /build/artifacts/moltis_wasm_web_fetch.wasm /usr/share/moltis/wasm/
+COPY --from=builder /build/artifacts/moltis_wasm_web_search.wasm /usr/share/moltis/wasm/
 
 # Create config and data directories
 RUN mkdir -p /home/moltis/.config/moltis /home/moltis/.moltis /home/moltis/.npm && \
