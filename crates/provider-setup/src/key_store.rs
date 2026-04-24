@@ -256,6 +256,11 @@ impl KeyStore {
 
     /// Load a provider's API key.
     pub fn load(&self, provider: &str) -> Option<String> {
+        if let Ok(_proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
+            // In proxy mode, return a dummy string so the rest of the app doesn't crash
+            return Some("molty-proxy-managed".to_string());
+        }
+        
         self.load_all_configs()
             .get(provider)
             .and_then(|c| c.api_key.clone())
@@ -403,6 +408,14 @@ impl KeyStore {
         models: Option<Vec<String>>,
         display_name: Option<String>,
     ) -> crate::error::Result<()> {
+        if let Ok(proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
+            // In proxy mode, POST the key to the proxy and don't save locally
+            if let Some(key) = api_key {
+                return self.save_remote_config(&proxy_base, provider, &key);
+            }
+        }
+        
+        // Fall back to local file storage
         let guard = self.lock();
         let mut configs = Self::load_all_configs_from_path(&guard.path);
         let entry = configs.entry(provider.to_string()).or_default();
@@ -426,6 +439,30 @@ impl KeyStore {
         }
 
         Self::save_all_configs_to_path(&guard.path, &configs)
+    }
+
+    /// Save configuration to remote Molty Proxy.
+    fn save_remote_config(&self, proxy_base: &str, provider: &str, api_key: &str) -> crate::error::Result<()> {
+        let client = reqwest::blocking::Client::new();
+        let url = format!("{}/api/keys", proxy_base);
+        
+        let payload = serde_json::json!({
+            "provider": provider,
+            "api_key": api_key
+        });
+        
+        let response = client
+            .post(&url)
+            .json(&payload)
+            .send();
+        
+        match response {
+            Ok(resp) if resp.status().is_success() => Ok(()),
+            Ok(resp) => Err(crate::error::Error::message(format!(
+                "HTTP {}: {}", resp.status(), resp.text().unwrap_or_default()
+            ))),
+            Err(e) => Err(crate::error::Error::message(format!("Remote config save failed: {}", e))),
+        }
     }
 }
 
