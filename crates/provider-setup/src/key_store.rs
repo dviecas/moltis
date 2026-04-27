@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use {serde_json::Value, tracing::warn};
+use {serde_json::Value, tracing::{info, warn}};
 
 use moltis_providers::model_id::raw_model_id;
 
@@ -408,19 +408,14 @@ impl KeyStore {
         models: Option<Vec<String>>,
         display_name: Option<String>,
     ) -> crate::error::Result<()> {
-        if let Ok(proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
-            // In proxy mode, POST the key to the proxy and don't save locally
-            if let Some(key) = api_key {
-                return self.save_remote_config(&proxy_base, provider, &key);
-            }
-        }
-        
-        // Fall back to local file storage
         let guard = self.lock();
         let mut configs = Self::load_all_configs_from_path(&guard.path);
         let entry = configs.entry(provider.to_string()).or_default();
 
         // Only update fields that are provided (Some), preserve existing for None
+        let api_key_for_remote = api_key.clone();
+        let base_url_for_remote = base_url.clone();
+        
         if let Some(key) = api_key {
             entry.api_key = Some(key);
         }
@@ -438,30 +433,85 @@ impl KeyStore {
             entry.display_name = Some(name);
         }
 
-        Self::save_all_configs_to_path(&guard.path, &configs)
+        Self::save_all_configs_to_path(&guard.path, &configs)?;
+
+        // Dual-write: also save credential to the Molty Hands backend
+        // so OpenHands agent containers can use it via the LLM proxy.
+        if let Ok(proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
+            if let Some(key) = api_key_for_remote {
+                if let Err(e) = Self::save_remote_credential(&proxy_base, provider, &key, base_url_for_remote.as_deref()) {
+                    warn!(provider = %provider, error = %e, "failed to save credential to backend (local save succeeded)");
+                }
+            }
+        }
+
+        Ok(())
     }
 
-    /// Save configuration to remote Molty Proxy.
-    fn save_remote_config(&self, proxy_base: &str, provider: &str, api_key: &str) -> crate::error::Result<()> {
-        let client = reqwest::blocking::Client::new();
-        let url = format!("{}/api/keys", proxy_base);
-        
+    /// POST the credential to the Molty Hands Go backend so the LLM proxy
+    /// can inject it for OpenHands agent containers.
+    fn save_remote_credential(
+        proxy_base: &str,
+        provider: &str,
+        api_key: &str,
+        user_base_url: Option<&str>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let backend_url = proxy_base.trim_end_matches("/api/llm-proxy");
+        let url = format!("{}/api/credentials/{}", backend_url, provider);
+
+        let effective_base_url = user_base_url
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| Self::default_provider_base_url(provider).to_string());
+
+        let kind = match provider {
+            "anthropic" => "anthropic",
+            _ => "openai-compatible",
+        };
+
         let payload = serde_json::json!({
-            "provider": provider,
+            "kind": kind,
+            "base_url": effective_base_url,
             "api_key": api_key
         });
-        
-        let response = client
+
+        let mut request = reqwest::blocking::Client::new()
             .post(&url)
-            .json(&payload)
-            .send();
-        
-        match response {
-            Ok(resp) if resp.status().is_success() => Ok(()),
-            Ok(resp) => Err(crate::error::Error::message(format!(
-                "HTTP {}: {}", resp.status(), resp.text().unwrap_or_default()
-            ))),
-            Err(e) => Err(crate::error::Error::message(format!("Remote config save failed: {}", e))),
+            .json(&payload);
+
+        if let Ok(token) = std::env::var("MOLTY_PROXY_TOKEN") {
+            request = request.header("X-Molty-Token", token);
+        }
+
+        let resp = request.send()?;
+        if resp.status().is_success() {
+            info!(provider = %provider, "credential saved to backend");
+            Ok(())
+        } else {
+            let status = resp.status();
+            let body = resp.text().unwrap_or_default();
+            Err(format!("HTTP {}: {}", status, body).into())
+        }
+    }
+
+    /// Default upstream base URLs for well-known providers.
+    /// Used when the user didn't specify a custom base_url.
+    fn default_provider_base_url(provider: &str) -> &'static str {
+        match provider {
+            "anthropic" => "https://api.anthropic.com",
+            "openai" => "https://api.openai.com/v1",
+            "openrouter" => "https://openrouter.ai/api/v1",
+            "deepseek" => "https://api.deepseek.com",
+            "groq" => "https://api.groq.com/openai/v1",
+            "xai" => "https://api.x.ai/v1",
+            "mistral" => "https://api.mistral.ai/v1",
+            "fireworks" => "https://api.fireworks.ai/inference/v1",
+            "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai",
+            "cerebras" => "https://api.cerebras.ai/v1",
+            "minimax" => "https://api.minimax.chat/v1",
+            "moonshot" => "https://api.moonshot.ai/v1",
+            "ollama" => "http://localhost:11434/v1",
+            "lmstudio" => "http://localhost:1234/v1",
+            _ => ""
         }
     }
 }
