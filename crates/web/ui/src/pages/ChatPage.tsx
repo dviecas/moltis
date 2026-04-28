@@ -11,6 +11,7 @@
 import { render } from "preact";
 import { chatAddMsg, hideNewContentIndicator, isChatAtBottom, smartScrollToBottom } from "../chat-ui";
 import { SessionHeader } from "../components/SessionHeader";
+import { OpenHandsAgentButton } from "../components/OpenHandsAgentButton";
 import { formatTokens, sendRpc } from "../helpers";
 import { initMediaDrop, teardownMediaDrop } from "../media-drop";
 import { bindModelComboEvents } from "../models";
@@ -822,6 +823,7 @@ const chatPageHTML =
 	'<button id="mcpToggleBtn" class="chat-badge-desktop-only text-xs border border-[var(--border)] px-2 py-1 rounded-md transition-colors cursor-pointer bg-transparent font-[var(--font-body)] inline-flex items-center gap-1" title="Toggle MCP tools for this session"><span class="icon icon-md icon-link shrink-0"></span><span id="mcpToggleLabel">MCP</span></button>' +
 	'<button id="debugPanelBtn" class="chat-badge-desktop-only text-xs border border-[var(--border)] px-2 py-1 rounded-md transition-colors cursor-pointer bg-transparent font-[var(--font-body)] inline-flex items-center gap-1 text-[var(--muted)]" title="Show context debug info"><span class="icon icon-md icon-wrench shrink-0"></span><span id="debugPanelLabel">Debug</span></button>' +
 	'<button id="fullContextBtn" class="chat-badge-desktop-only text-xs border border-[var(--border)] px-2 py-1 rounded-md transition-colors cursor-pointer bg-transparent font-[var(--font-body)] inline-flex items-center gap-1 text-[var(--muted)]" title="Show full LLM context (system prompt + history)"><span class="icon icon-md icon-document shrink-0"></span><span id="fullContextLabel">Context</span></button>' +
+	'<div id="openhandsAgentMount" class="chat-badge-desktop-only"></div>' +
 	'<div id="sessionActionsMount" class="flex items-center gap-1.5"></div></div>' +
 	'<div id="debugModal" class="provider-modal-backdrop hidden"><div class="provider-modal" style="width:min(980px,96vw);max-width:96vw;max-height:88vh;"><div class="provider-modal-header"><div class="provider-item-name">Debug context</div><button id="debugModalCloseBtn" type="button" class="provider-btn provider-btn-secondary provider-btn-sm">Close</button></div><div class="provider-modal-body" style="padding:0;overflow:hidden;"><div id="debugPanel" class="px-4 py-3 overflow-y-auto" style="max-height:72vh;"></div></div></div></div>' +
 	'<div id="fullContextModal" class="provider-modal-backdrop hidden"><div class="provider-modal" style="width:min(1080px,96vw);max-width:96vw;max-height:88vh;"><div class="provider-modal-header"><div class="provider-item-name">Full context</div><button id="fullContextModalCloseBtn" type="button" class="provider-btn provider-btn-secondary provider-btn-sm">Close</button></div><div class="provider-modal-body" style="padding:0;overflow:hidden;"><div id="fullContextPanel" class="px-4 py-3 overflow-y-auto" style="max-height:72vh;"></div></div></div></div>' +
@@ -855,7 +857,22 @@ registerPrefix(
 		setMaybeRefreshFullContextFn(maybeRefreshFullContext);
 
 		mountSessionHeaderControls();
-
+	
+		// Mount OpenHands Agent Button
+		const openhandsAgentMount = S.$("openhandsAgentMount") as HTMLElement | null;
+		if (openhandsAgentMount) {
+			render(
+				<OpenHandsAgentButton
+					tenantId={S.activeSessionKey || "default"}
+					onAgentSpawned={(session) => {
+						console.log("OpenHands agent spawned:", session);
+						// You could add additional handling here, like showing a notification
+					}}
+				/>,
+				openhandsAgentMount
+			);
+		}
+	
 		const mcpToggle = S.$("mcpToggleBtn");
 		if (mcpToggle) mcpToggle.addEventListener("click", toggleMcp);
 		updateMcpToggleUI(true);
@@ -904,6 +921,8 @@ registerPrefix(
 		if (m1) render(null, m1);
 		const m2 = S.$("sessionActionsMount");
 		if (m2) render(null, m2);
+		const openhandsAgentMount = S.$("openhandsAgentMount");
+		if (openhandsAgentMount) render(null, openhandsAgentMount);
 		S.setChatMsgBox(null);
 		S.setChatInput(null);
 		S.setChatSendBtn(null);
