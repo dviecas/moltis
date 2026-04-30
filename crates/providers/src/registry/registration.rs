@@ -32,17 +32,6 @@ use crate::{
     anthropic, async_openai_provider, config_helpers::*, discovered_model::*, genai_provider,
     model_capabilities::*, model_catalogs::*, model_id::*, ollama::*, openai, opencode_zen,
 };
-/// When MOLTY_PROXY_BASE is set, override the base URL to route LLM traffic
-/// through the Molty Hands credential proxy. Otherwise return the original
-/// base URL unchanged.
-fn proxy_override_base_url(original: String, provider_name: &str) -> String {
-    if let Ok(proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
-        format!("{}/{}", proxy_base, provider_name)
-    } else {
-        original
-    }
-}
-
 impl ProviderRegistry {
     /// Register models from a [`RediscoveryResult`], skipping those already
     /// present. All I/O (model list fetches, Ollama probes) must be completed
@@ -64,14 +53,11 @@ impl ProviderRegistry {
             && let Some(key) =
                 resolve_api_key(config, "anthropic", "ANTHROPIC_API_KEY", env_overrides)
         {
-            let base_url = proxy_override_base_url(
-                config
-                    .get("anthropic")
-                    .and_then(|e| e.base_url.clone())
-                    .or_else(|| env_value(env_overrides, "ANTHROPIC_BASE_URL"))
-                    .unwrap_or_else(|| "https://api.anthropic.com".into()),
-                "anthropic",
-            );
+            let base_url = config
+                .get("anthropic")
+                .and_then(|e| e.base_url.clone())
+                .or_else(|| env_value(env_overrides, "ANTHROPIC_BASE_URL"))
+                .unwrap_or_else(|| "https://api.anthropic.com".into());
             let alias = config.get("anthropic").and_then(|e| e.alias.clone());
             let provider_label = alias.clone().unwrap_or_else(|| "anthropic".into());
             let cache_retention = config
@@ -100,14 +86,11 @@ impl ProviderRegistry {
             && config.is_enabled("openai")
             && let Some(key) = resolve_api_key(config, "openai", "OPENAI_API_KEY", env_overrides)
         {
-            let base_url = proxy_override_base_url(
-                config
-                    .get("openai")
-                    .and_then(|e| e.base_url.clone())
-                    .or_else(|| env_value(env_overrides, "OPENAI_BASE_URL"))
-                    .unwrap_or_else(|| "https://api.openai.com/v1".into()),
-                "openai",
-            );
+            let base_url = config
+                .get("openai")
+                .and_then(|e| e.base_url.clone())
+                .or_else(|| env_value(env_overrides, "OPENAI_BASE_URL"))
+                .unwrap_or_else(|| "https://api.openai.com/v1".into());
             let alias = config.get("openai").and_then(|e| e.alias.clone());
             let provider_label = alias.unwrap_or_else(|| "openai".into());
             let stream_transport = config
@@ -224,14 +207,11 @@ impl ProviderRegistry {
                 continue;
             };
 
-            let base_url = proxy_override_base_url(
-                config
-                    .get(def.config_name)
-                    .and_then(|e| e.base_url.clone())
-                    .or_else(|| env_value(env_overrides, def.env_base_url_key))
-                    .unwrap_or_else(|| def.default_base_url.into()),
-                def.config_name,
-            );
+            let base_url = config
+                .get(def.config_name)
+                .and_then(|e| e.base_url.clone())
+                .or_else(|| env_value(env_overrides, def.env_base_url_key))
+                .unwrap_or_else(|| def.default_base_url.into());
             let alias = config.get(def.config_name).and_then(|e| e.alias.clone());
             let provider_label = alias.unwrap_or_else(|| def.config_name.into());
             let stream_transport = config
@@ -464,14 +444,11 @@ impl ProviderRegistry {
             return;
         };
 
-        let base_url = proxy_override_base_url(
-            config
-                .get("openai")
-                .and_then(|e| e.base_url.clone())
-                .or_else(|| env_value(env_overrides, "OPENAI_BASE_URL"))
-                .unwrap_or_else(|| "https://api.openai.com/v1".into()),
-            "openai",
-        );
+        let base_url = config
+            .get("openai")
+            .and_then(|e| e.base_url.clone())
+            .or_else(|| env_value(env_overrides, "OPENAI_BASE_URL"))
+            .unwrap_or_else(|| "https://api.openai.com/v1".into());
 
         let model_id = configured_models_for_provider(config, "openai")
             .into_iter()
@@ -623,14 +600,11 @@ impl ProviderRegistry {
             return;
         }
 
-        let base_url = proxy_override_base_url(
-            config
-                .get("kimi-code")
-                .and_then(|e| e.base_url.clone())
-                .or_else(|| env_value(env_overrides, "KIMI_BASE_URL"))
-                .unwrap_or_else(|| "https://api.kimi.com/coding/v1".into()),
-            "kimi-code",
-        );
+        let base_url = config
+            .get("kimi-code")
+            .and_then(|e| e.base_url.clone())
+            .or_else(|| env_value(env_overrides, "KIMI_BASE_URL"))
+            .unwrap_or_else(|| "https://api.kimi.com/coding/v1".into());
 
         let build_provider = |model_id: &str| -> Arc<dyn LlmProvider> {
             if let Some(api_key) = api_key.as_ref() {
@@ -773,14 +747,11 @@ impl ProviderRegistry {
             && let Some(key) =
                 resolve_api_key(config, "anthropic", "ANTHROPIC_API_KEY", env_overrides)
         {
-            let base_url = proxy_override_base_url(
-                config
-                    .get("anthropic")
-                    .and_then(|e| e.base_url.clone())
-                    .or_else(|| env_value(env_overrides, "ANTHROPIC_BASE_URL"))
-                    .unwrap_or_else(|| "https://api.anthropic.com".into()),
-                "anthropic",
-            );
+            let base_url = config
+                .get("anthropic")
+                .and_then(|e| e.base_url.clone())
+                .or_else(|| env_value(env_overrides, "ANTHROPIC_BASE_URL"))
+                .unwrap_or_else(|| "https://api.anthropic.com".into());
 
             // Get alias if configured (for metrics differentiation).
             let alias = config.get("anthropic").and_then(|e| e.alias.clone());
@@ -809,14 +780,11 @@ impl ProviderRegistry {
         if config.is_enabled("openai")
             && let Some(key) = resolve_api_key(config, "openai", "OPENAI_API_KEY", env_overrides)
         {
-            let base_url = proxy_override_base_url(
-                config
-                    .get("openai")
-                    .and_then(|e| e.base_url.clone())
-                    .or_else(|| env_value(env_overrides, "OPENAI_BASE_URL"))
-                    .unwrap_or_else(|| "https://api.openai.com/v1".into()),
-                "openai",
-            );
+            let base_url = config
+                .get("openai")
+                .and_then(|e| e.base_url.clone())
+                .or_else(|| env_value(env_overrides, "OPENAI_BASE_URL"))
+                .unwrap_or_else(|| "https://api.openai.com/v1".into());
 
             // Get alias if configured (for metrics differentiation).
             let alias = config.get("openai").and_then(|e| e.alias.clone());
@@ -913,14 +881,11 @@ impl ProviderRegistry {
                 continue;
             };
 
-            let base_url = proxy_override_base_url(
-                config
-                    .get(def.config_name)
-                    .and_then(|e| e.base_url.clone())
-                    .or_else(|| env_value(env_overrides, def.env_base_url_key))
-                    .unwrap_or_else(|| def.default_base_url.into()),
-                def.config_name,
-            );
+            let base_url = config
+                .get(def.config_name)
+                .and_then(|e| e.base_url.clone())
+                .or_else(|| env_value(env_overrides, def.env_base_url_key))
+                .unwrap_or_else(|| def.default_base_url.into());
 
             // Get alias if configured (for metrics differentiation).
             let alias = config.get(def.config_name).and_then(|e| e.alias.clone());
