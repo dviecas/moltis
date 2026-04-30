@@ -24,7 +24,6 @@ RUN NIGHTLY="$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' rust-
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY apps/courier ./apps/courier
-COPY scripts ./scripts
 COPY wit ./wit
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -39,6 +38,9 @@ RUN apt-get update -qq && \
     curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
     apt-get install -yqq --no-install-recommends nodejs && \
     rm -rf /var/lib/apt/lists/*
+
+# Copy scripts for artifact extraction
+COPY scripts ./scripts
 
 # Build all web assets (Vite JS + Tailwind CSS + service worker)
 RUN ARCH=$(uname -m) && \
@@ -57,12 +59,10 @@ ARG MOLTIS_VERSION
 ENV MOLTIS_VERSION=${MOLTIS_VERSION}
 RUN ./scripts/cargo-build-moltis.sh --release
 
-# Create artifacts directory and copy built files before cache mount can shadow them
+# Create artifacts directory and copy built artifacts for easier access
 RUN mkdir -p /build/artifacts && \
     cp /build/target/release/moltis /build/artifacts/ && \
-    cp /build/target/wasm32-wasip2/release/moltis_wasm_calc.wasm /build/artifacts/ && \
-    cp /build/target/wasm32-wasip2/release/moltis_wasm_web_fetch.wasm /build/artifacts/ && \
-    cp /build/target/wasm32-wasip2/release/moltis_wasm_web_search.wasm /build/artifacts/
+    cp /build/target/wasm32-wasip2/release/*.wasm /build/artifacts/
 
 # Runtime stage
 FROM debian:bookworm-slim
@@ -111,12 +111,10 @@ RUN groupadd -f docker && \
     usermod -aG docker moltis && \
     echo "moltis ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/moltis
 
-# Copy binary and WASM artifacts from dedicated artifacts directory
+# Copy binary from builder
 COPY --from=builder /build/artifacts/moltis /usr/local/bin/moltis
 COPY --from=builder /build/crates/web/src/assets /usr/share/moltis/web
-COPY --from=builder /build/artifacts/moltis_wasm_calc.wasm /usr/share/moltis/wasm/
-COPY --from=builder /build/artifacts/moltis_wasm_web_fetch.wasm /usr/share/moltis/wasm/
-COPY --from=builder /build/artifacts/moltis_wasm_web_search.wasm /usr/share/moltis/wasm/
+COPY --from=builder /build/artifacts/*.wasm /usr/share/moltis/wasm/
 
 # Create config and data directories
 RUN mkdir -p /home/moltis/.config/moltis /home/moltis/.moltis /home/moltis/.npm && \
