@@ -803,11 +803,24 @@ async fn inspect_imported_private_key(
 ) -> crate::error::Result<(SecretString, String, String)> {
     let dir = tempfile::tempdir()?;
     let key_path = dir.path().join("imported_key");
-    tokio::fs::write(&key_path, private_key.expose_secret()).await?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))?;
+        use {std::os::unix::fs::OpenOptionsExt, tokio::fs::OpenOptions};
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&key_path)
+            .await?;
+        use tokio::io::AsyncWriteExt;
+        file.write_all(private_key.expose_secret().as_bytes())
+            .await?;
+        file.flush().await?;
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::fs::write(&key_path, private_key.expose_secret()).await?;
     }
 
     let mut public_command = Command::new("ssh-keygen");
@@ -887,13 +900,32 @@ fn configure_ssh_askpass(
     let dir = tempfile::tempdir()?;
     let askpass_path = dir.path().join("askpass.sh");
     let passphrase_path = dir.path().join("askpass.sh.pass");
-    std::fs::write(&passphrase_path, passphrase.expose_secret())?;
-    std::fs::write(&askpass_path, "#!/bin/sh\nexec cat \"$0.pass\"\n")?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&passphrase_path, std::fs::Permissions::from_mode(0o600))?;
-        std::fs::set_permissions(&askpass_path, std::fs::Permissions::from_mode(0o700))?;
+        use std::os::unix::fs::OpenOptionsExt;
+        // Write passphrase file with 0600 permissions atomically
+        let mut pass_file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&passphrase_path)?;
+        pass_file.write_all(passphrase.expose_secret().as_bytes())?;
+        pass_file.flush()?;
+        // Write askpass script with 0700 permissions atomically
+        let mut askpass_file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o700)
+            .open(&askpass_path)?;
+        askpass_file.write_all(b"#!/bin/sh\nexec cat \"$0.pass\"\n")?;
+        askpass_file.flush()?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&passphrase_path, passphrase.expose_secret())?;
+        std::fs::write(&askpass_path, "#!/bin/sh\nexec cat \"$0.pass\"\n")?;
     }
     command
         .env("SSH_ASKPASS", &askpass_path)
