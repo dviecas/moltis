@@ -266,12 +266,10 @@ async fn exec_over_ssh(
     max_output_bytes: usize,
 ) -> anyhow::Result<NodeExecResult> {
     let known_hosts_file = if let Some(known_host) = known_host {
-        let mut file = tempfile::NamedTempFile::new()?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o600))?;
-        }
+        let mut file = tempfile::Builder::new()
+            .prefix("known_hosts_")
+            .permissions(std::fs::Permissions::from_mode(0o600))
+            .tempfile()?;
         file.write_all(known_host.as_bytes())?;
         file.write_all(b"\n")?;
         file.flush()?;
@@ -292,6 +290,10 @@ async fn exec_over_ssh(
             ssh_config_quote_path(known_hosts_file.path())
         ));
         ssh.arg("-o").arg("GlobalKnownHostsFile=/dev/null");
+    } else {
+        // When no known_host is provided, accept new host keys automatically
+        // This prevents hanging on the host key verification prompt
+        ssh.arg("-o").arg("StrictHostKeyChecking=accept-new");
     }
     if let Some(identity_file) = identity_file {
         ssh.arg("-o").arg("IdentitiesOnly=yes");
@@ -363,12 +365,11 @@ async fn read_pipe_task(
 fn write_temp_ssh_private_key(
     private_key: &secrecy::Secret<String>,
 ) -> anyhow::Result<tempfile::NamedTempFile> {
-    let mut file = tempfile::NamedTempFile::new()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o600))?;
-    }
+    // Use tempfile::Builder to create file with 0600 permissions atomically
+    let mut file = tempfile::Builder::new()
+        .prefix("ssh_key_")
+        .permissions(std::fs::Permissions::from_mode(0o600))
+        .tempfile()?;
     file.write_all(private_key.expose_secret().as_bytes())?;
     file.flush()?;
     Ok(file)

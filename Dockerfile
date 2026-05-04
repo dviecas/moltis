@@ -76,6 +76,7 @@ RUN apt-get update -qq && \
         curl \
         gnupg \
         libgomp1 \
+        openssh-client \
         sudo \
         tmux \
         vim-tiny && \
