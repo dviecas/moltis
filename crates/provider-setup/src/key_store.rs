@@ -4,7 +4,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use {serde_json::Value, tracing::{info, warn}};
+use {
+    serde_json::Value,
+    tracing::{info, warn},
+};
 
 use moltis_providers::model_id::raw_model_id;
 
@@ -260,7 +263,7 @@ impl KeyStore {
             // In proxy mode, return a dummy string so the rest of the app doesn't crash
             return Some("molty-proxy-managed".to_string());
         }
-        
+
         self.load_all_configs()
             .get(provider)
             .and_then(|c| c.api_key.clone())
@@ -415,7 +418,7 @@ impl KeyStore {
         // Only update fields that are provided (Some), preserve existing for None
         let api_key_for_remote = api_key.clone();
         let base_url_for_remote = base_url.clone();
-        
+
         if let Some(key) = api_key {
             entry.api_key = Some(key);
         }
@@ -439,7 +442,12 @@ impl KeyStore {
         // so OpenHands agent containers can use it via the LLM proxy.
         if let Ok(proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
             if let Some(key) = api_key_for_remote {
-                if let Err(e) = Self::save_remote_credential(&proxy_base, provider, &key, base_url_for_remote.as_deref()) {
+                if let Err(e) = Self::save_remote_credential(
+                    &proxy_base,
+                    provider,
+                    &key,
+                    base_url_for_remote.as_deref(),
+                ) {
                     warn!(provider = %provider, error = %e, "failed to save credential to backend (local save succeeded)");
                 }
             }
@@ -474,9 +482,7 @@ impl KeyStore {
             "api_key": api_key
         });
 
-        let mut request = reqwest::blocking::Client::new()
-            .post(&url)
-            .json(&payload);
+        let mut request = reqwest::blocking::Client::new().post(&url).json(&payload);
 
         if let Ok(token) = std::env::var("MOLTY_PROXY_TOKEN") {
             request = request.header("X-Molty-Token", token);
@@ -511,7 +517,7 @@ impl KeyStore {
             "moonshot" => "https://api.moonshot.ai/v1",
             "ollama" => "http://localhost:11434/v1",
             "lmstudio" => "http://localhost:1234/v1",
-            _ => ""
+            _ => "",
         }
     }
 }
