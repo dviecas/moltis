@@ -259,11 +259,24 @@ function applyMemory(mem: MemInfo | null): void {
 	el.textContent = `${fmt(mem.process)}${localLlamaPart} \u00b7 ${fmt(mem.available)} free / ${fmt(mem.total)}`;
 }
 
+function applyDisk(disk: [number, number] | null): void {
+	if (!disk) return;
+	const el = document.getElementById("diskInfo");
+	if (!el) return;
+	const [used, limit] = disk;
+	const fmt = (b: number): string => prettyBytes(b, { maximumFractionDigits: 0, space: false });
+	el.textContent = `${fmt(used)} / ${fmt(limit)}`;
+	el.style.display = "";
+}
+
 applyMemory(gon.get("mem") as MemInfo | null);
 gon.onChange("mem", applyMemory as (v: unknown) => void);
+applyDisk(gon.get("disk") as [number, number] | null);
+gon.onChange("disk", applyDisk as (v: unknown) => void);
 onEvent("tick", (_payload: unknown) => {
 	const payload = _payload as Record<string, unknown>;
 	applyMemory(payload.mem as MemInfo | null);
+	applyDisk(payload.disk as [number, number] | null);
 });
 
 // Command palette button — wire up click handler.

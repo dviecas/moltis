@@ -566,13 +566,14 @@ function OnboardingPage(): VNode {
 		getGon("claude_detected") === true ||
 		getGon("codex_detected") === true ||
 		getGon("hermes_detected") === true;
+	const nebulaDeck = getGon("nebula_deck") === true;
 	const allLabels = [t("onboarding:steps.security")];
 	if (anyImportDetected) allLabels.push(t("onboarding:steps.import"));
 	allLabels.push(t("onboarding:steps.llm"));
 	if (voiceAvailable) allLabels.push(t("onboarding:steps.voice"));
+	allLabels.push(t("onboarding:steps.skills"));
+	if (!nebulaDeck) allLabels.push(t("onboarding:steps.remoteAccess"));
 	allLabels.push(
-		t("onboarding:steps.skills"),
-		t("onboarding:steps.remoteAccess"),
 		t("onboarding:steps.channel"),
 		t("onboarding:steps.identity"),
 		t("onboarding:steps.summary"),
@@ -586,7 +587,7 @@ function OnboardingPage(): VNode {
 	const llmStep = nextIdx++;
 	const voiceStep = voiceAvailable ? nextIdx++ : -1;
 	const skillsStep = nextIdx++;
-	const remoteAccessStep = nextIdx++;
+	const remoteAccessStep = !nebulaDeck ? nextIdx++ : -1;
 	const channelStep = nextIdx++;
 	const identityStep = nextIdx++;
 	const summaryStep = nextIdx;
@@ -618,7 +619,7 @@ function OnboardingPage(): VNode {
 				{step === llmStep && <ProviderStep onNext={goNext} onBack={authNeeded || anyImportDetected ? goBack : null} />}
 				{step === voiceStep && <VoiceStep onNext={goNext} onBack={goBack} />}
 				{step === skillsStep && <SkillsStep onNext={goNext} onBack={goBack} />}
-				{step === remoteAccessStep && <RemoteAccessStep onNext={goNext} onBack={goBack} />}
+				{!nebulaDeck && step === remoteAccessStep && <RemoteAccessStep onNext={goNext} onBack={goBack} />}
 				{step === channelStep && <ChannelStep onNext={goNext} onBack={goBack} />}
 				{step === identityStep && <IdentityStep onNext={goNext} onBack={goBack} />}
 				{step === summaryStep && <SummaryStep onBack={goBack} onFinish={goFinish} />}
