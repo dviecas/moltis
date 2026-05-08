@@ -212,6 +212,22 @@ export function buildCommands(): Command[] {
 			action: settingsNav("remote-access"),
 		},
 		{
+			id: "set-nodes",
+			label: "Nodes",
+			group: "settings",
+			icon: "icon-nodes",
+			keywords: ["node", "cluster", "multi-node"],
+			action: settingsNav("nodes"),
+		},
+		{
+			id: "set-network-audit",
+			label: "Network Audit",
+			group: "settings",
+			icon: "icon-shield-check",
+			keywords: ["network", "audit", "security"],
+			action: settingsNav("network-audit"),
+		},
+		{
 			id: "set-sandboxes",
 			label: "Sandboxes",
 			group: "settings",
@@ -289,6 +305,13 @@ export function buildCommands(): Command[] {
 			keywords: ["query", "playground"],
 			action: settingsNav("graphql"),
 		});
+	}
+
+	// Hide platform-level settings in SaaS mode
+	const nebulaDeck = gon.get("nebula_deck");
+	const hiddenInSaas = ["set-remote", "set-nodes", "set-network-audit", "set-sandboxes"];
+	if (nebulaDeck) {
+		return cmds.filter((cmd) => !hiddenInSaas.includes(cmd.id));
 	}
 
 	// ── Actions ──────────────────────────────────────────────

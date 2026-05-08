@@ -81,7 +81,6 @@ moltis-hermes-import   = { optional = true, workspace = true }
 moltis-httpd           = { workspace = true }
 moltis-import-core     = { workspace = true }
 moltis-memory          = { workspace = true }
-moltis-node-host       = { workspace = true }
 moltis-oauth           = { workspace = true }
 moltis-onboarding      = { workspace = true }
 moltis-openclaw-import = { optional = true, workspace = true }

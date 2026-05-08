@@ -1,6 +1,5 @@
 [workspace]
 default-members = [
-  "apps/courier",
   "crates/agents",
   "crates/auth",
   "crates/auto-reply",
@@ -35,7 +34,6 @@ default-members = [
   "crates/msteams",
   "crates/netbird",
   "crates/network-filter",
-  "crates/node-host",
   "crates/nostr",
   "crates/oauth",
   "crates/onboarding",
@@ -54,7 +52,6 @@ default-members = [
   "crates/signal",
   "crates/skills",
   "crates/slack",
-  "crates/swift-bridge",
   "crates/tailscale",
   "crates/telegram",
   "crates/telephony",
@@ -71,7 +68,6 @@ default-members = [
   "crates/whatsapp",
 ]
 members = [
-  "apps/courier",
   "crates/agents",
   "crates/auth",
   "crates/auto-reply",
@@ -124,7 +120,6 @@ members = [
   "crates/skills",
   "crates/slack",
   "crates/splitter",
-  "crates/swift-bridge",
   "crates/tailscale",
   "crates/telegram",
   "crates/telephony",
@@ -384,7 +379,6 @@ moltis-metrics          = { path = "crates/metrics" }
 moltis-msteams          = { path = "crates/msteams" }
 moltis-netbird          = { path = "crates/netbird" }
 moltis-network-filter   = { default-features = false, path = "crates/network-filter" }
-moltis-node-host        = { path = "crates/node-host" }
 moltis-nostr            = { path = "crates/nostr" }
 moltis-oauth            = { path = "crates/oauth" }
 moltis-onboarding       = { path = "crates/onboarding" }
@@ -405,7 +399,6 @@ moltis-signal           = { path = "crates/signal" }
 moltis-skills           = { path = "crates/skills" }
 moltis-slack            = { path = "crates/slack" }
 moltis-splitter         = { path = "crates/splitter" }
-moltis-swift-bridge     = { path = "crates/swift-bridge" }
 moltis-tailscale        = { path = "crates/tailscale" }
 moltis-telegram         = { path = "crates/telegram" }
 moltis-telephony        = { path = "crates/telephony" }

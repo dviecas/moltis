@@ -181,11 +181,6 @@ enum Commands {
         #[command(subcommand)]
         action: memory_commands::MemoryAction,
     },
-    /// Manage remote nodes (generate-token, add, remove, list).
-    Node {
-        #[command(subcommand)]
-        action: node_commands::NodeAction,
-    },
     /// Install or manage moltis as an OS service.
     Service {
         #[command(subcommand)]
@@ -500,7 +495,6 @@ async fn main() -> anyhow::Result<()> {
         Some(Commands::Data { action }) => data_commands::handle_data(action).await,
         Some(Commands::Db { action }) => db_commands::handle_db(action).await,
         Some(Commands::Memory { action }) => memory_commands::handle_memory(action).await,
-        Some(Commands::Node { action }) => node_commands::handle_node(action).await,
         Some(Commands::Service { action }) => service_commands::handle_service(action),
         #[cfg(feature = "openclaw-import")]
         Some(Commands::Import { action }) => import_commands::handle_import(action).await,

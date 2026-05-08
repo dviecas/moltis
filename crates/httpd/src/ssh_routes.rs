@@ -910,17 +910,9 @@ fn configure_ssh_askpass(
             .truncate(true)
             .mode(0o600)
             .open(&passphrase_path)?;
-        pass_file.write_all(passphrase.expose_secret().as_bytes())?;
-        pass_file.flush()?;
+        std::fs::write(&passphrase_path, passphrase.expose_secret())?;
         // Write askpass script with 0700 permissions atomically
-        let mut askpass_file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o700)
-            .open(&askpass_path)?;
-        askpass_file.write_all(b"#!/bin/sh\nexec cat \"$0.pass\"\n")?;
-        askpass_file.flush()?;
+        std::fs::write(&askpass_path, "#!/bin/sh\nexec cat \"$0.pass\"\n")?;
     }
     #[cfg(not(unix))]
     {

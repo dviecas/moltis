@@ -206,6 +206,8 @@ const sections: SectionItem[] = [
 
 function getVisibleSections(): SectionItem[] {
 	const vs = gon.get("vault_status");
+	const nebulaDeck = gon.get("nebula_deck");
+	const hiddenInSaas = ["remote-access", "nodes", "network-audit", "sandboxes"];
 	return sections.filter((s) => {
 		if (!s.id) return true;
 		if (s.id === "graphql" && !gon.get("graphql_enabled")) return false;
@@ -218,6 +220,8 @@ function getVisibleSections(): SectionItem[] {
 		)
 			return false;
 		if (s.id === "vault" && (!vs || vs === "disabled")) return false;
+		// Hide platform-level settings in SaaS mode
+		if (nebulaDeck && hiddenInSaas.includes(s.id)) return false;
 		return true;
 	});
 }

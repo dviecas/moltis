@@ -23,7 +23,6 @@ RUN NIGHTLY="$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' rust-
 # Copy manifests first for better caching
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-COPY apps/courier ./apps/courier
 COPY wit ./wit
 # docs/src is embedded into moltis-agents via include_dir! (crates/agents/src/docs.rs).
 # CHANGELOG.md is the target of the docs/src/changelog.md symlink, so it must be
