@@ -23,7 +23,6 @@ RUN NIGHTLY="$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)"/\1/p' rust-
 # Copy manifests first for better caching
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-COPY apps/courier ./apps/courier
 COPY wit ./wit
 
 ENV DEBIAN_FRONTEND=noninteractive

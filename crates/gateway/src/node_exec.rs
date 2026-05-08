@@ -8,6 +8,7 @@
 use std::{
     collections::HashMap,
     io::Write,
+    os::unix::fs::PermissionsExt,
     path::Path,
     sync::{
         Arc,

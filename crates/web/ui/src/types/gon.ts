@@ -233,6 +233,7 @@ export interface GonData {
 	terminal_enabled: boolean;
 	git_branch?: string;
 	mem: MemSnapshot;
+	disk?: [number, number]; // [used_bytes, limit_bytes]
 	deploy_platform?: string;
 	channels_offered: string[];
 	channel_descriptors: ChannelDescriptor[];
@@ -250,6 +251,7 @@ export interface GonData {
 	webhooks: unknown[];
 	webhook_profiles: unknown[];
 	vault_status?: string;
+	nebula_deck?: boolean;
 }
 
 /** Key of GonData for use with get/set/onChange. */
