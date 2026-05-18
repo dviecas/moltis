@@ -259,11 +259,9 @@ impl KeyStore {
 
     /// Load a provider's API key.
     pub fn load(&self, provider: &str) -> Option<String> {
-        if let Ok(_proxy_base) = std::env::var("MOLTY_PROXY_BASE") {
-            // In proxy mode, return a dummy string so the rest of the app doesn't crash
-            return Some("molty-proxy-managed".to_string());
-        }
-
+        // Always return the real API key from local config.
+        // MOLTY_PROXY_BASE only affects dual-write (save_remote_credential),
+        // not Moltis's own LLM calls. The proxy is for OpenHands agents only.
         self.load_all_configs()
             .get(provider)
             .and_then(|c| c.api_key.clone())

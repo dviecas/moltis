@@ -200,6 +200,47 @@ pub(super) async fn finalize_prepared_gateway(
         });
     }
 
+    // Helper function for cached disk usage calculation
+    fn cached_disk_used() -> Option<u64> {
+        use std::{
+            path::Path,
+            sync::Mutex,
+            time::{Duration, Instant},
+        };
+
+        static CACHE: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+        const TTL: Duration = Duration::from_secs(60);
+
+        if let Ok(mut guard) = CACHE.lock() {
+            if let Some((ts, val)) = *guard {
+                if ts.elapsed() < TTL {
+                    return Some(val);
+                }
+            }
+            let size = dir_size_recursive(Path::new("/home/moltis/.moltis"));
+            *guard = Some((Instant::now(), size));
+            Some(size)
+        } else {
+            None
+        }
+    }
+
+    fn dir_size_recursive(path: &std::path::Path) -> u64 {
+        let mut total = 0u64;
+        if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                if let Ok(ft) = entry.file_type() {
+                    if ft.is_file() {
+                        total += entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    } else if ft.is_dir() {
+                        total += dir_size_recursive(&entry.path());
+                    }
+                }
+            }
+        }
+        total
+    }
+
     // Spawn tick timer.
     let tick_state = Arc::clone(&state);
     tokio::spawn(async move {
@@ -227,14 +268,73 @@ pub(super) async fn finalize_prepared_gateway(
                 v => v,
             };
             let local_llama_cpp_bytes = moltis_gateway::server::local_llama_cpp_bytes_for_ui();
-            broadcast_tick(
-                &tick_state,
-                process_mem,
-                local_llama_cpp_bytes,
-                available,
-                total,
-            )
-            .await;
+
+            // Use cgroup for memory + env var for disk limit
+            // (same logic as collect_mem_snapshot in templates.rs)
+            let nebula_deck = std::env::var("NEBULA_DECK").map_or(false, |v| v == "true");
+
+            if nebula_deck {
+                // Use cgroup for memory + env var for disk limit
+                let current = std::fs::read_to_string("/sys/fs/cgroup/memory.current")
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u64>().ok());
+                let limit: Option<u64> = std::fs::read_to_string("/sys/fs/cgroup/memory.max")
+                    .ok()
+                    .and_then(|s| {
+                        let s = s.trim();
+                        if s == "max" {
+                            None
+                        } else {
+                            s.parse().ok()
+                        }
+                    });
+
+                if let (Some(current), Some(limit)) = (current, limit) {
+                    let available = limit.saturating_sub(current);
+                    let disk_limit = std::env::var("DISK_LIMIT_BYTES")
+                        .ok()
+                        .and_then(|s| s.parse().ok());
+                    let disk_used = if disk_limit.is_some() {
+                        cached_disk_used()
+                    } else {
+                        None
+                    };
+
+                    broadcast_tick(
+                        &tick_state,
+                        current,
+                        local_llama_cpp_bytes,
+                        available,
+                        limit,
+                        disk_used,
+                        disk_limit,
+                    )
+                    .await;
+                } else {
+                    // cgroup read failed, fall back to sysinfo
+                    broadcast_tick(
+                        &tick_state,
+                        process_mem,
+                        local_llama_cpp_bytes,
+                        available,
+                        total,
+                        None,
+                        None,
+                    )
+                    .await;
+                }
+            } else {
+                broadcast_tick(
+                    &tick_state,
+                    process_mem,
+                    local_llama_cpp_bytes,
+                    available,
+                    total,
+                    None,
+                    None,
+                )
+                .await;
+            }
         }
     });
 

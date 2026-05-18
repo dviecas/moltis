@@ -30,7 +30,7 @@ export function OpenHandsAgentButton({ tenantId, onAgentSpawned }: OpenHandsAgen
 				onClick={openModal}
 				title="Spawn OpenHands agent to work on a repository"
 			>
-				<span class="icon icon-lg icon-robot" />
+				<span class="icon icon-lg icon-openhands w-5 h-5" />
 				<span>OpenHands</span>
 			</button>
 

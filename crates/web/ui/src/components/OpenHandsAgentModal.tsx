@@ -2,7 +2,7 @@
 
 import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
-import { openhandsStore, type SpawnAgentRequest } from "../stores/openhands-store";
+import { openhandsStore, type OpenHandsAgentSession, type SpawnAgentRequest } from "../stores/openhands-store";
 
 interface OpenHandsAgentModalProps {
 	isOpen: boolean;

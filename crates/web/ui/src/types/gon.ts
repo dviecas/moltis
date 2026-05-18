@@ -42,6 +42,8 @@ export interface MemSnapshot {
 	localLlamaCpp?: number;
 	available: number;
 	total: number;
+	diskUsed?: number;   // NEW
+	diskTotal?: number;  // NEW
 }
 
 // ── Sandbox gon info ────────────────────────────────────────

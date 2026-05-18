@@ -2392,3 +2392,8 @@
   0%, 60%, 100% { transform: translateY(0); }
   30% { transform: translateY(-4px); }
 }
+
+.icon-openhands {
+  -webkit-mask-image: url("./icons/openhands.svg");
+  mask-image: url("./icons/openhands.svg");
+}

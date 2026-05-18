@@ -190,24 +190,32 @@ pub async fn broadcast_tick(
     local_llama_cpp_bytes: u64,
     system_available_bytes: u64,
     system_total_bytes: u64,
+    disk_used_bytes: Option<u64>,  // NEW
+    disk_limit_bytes: Option<u64>, // NEW
 ) {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
-    let mem = tick_mem_payload(
+    let mut mem = tick_mem_payload(
         process_memory_bytes,
         local_llama_cpp_bytes,
         system_available_bytes,
         system_total_bytes,
     );
 
+    // Include disk data inside the mem object, consistent with MemSnapshot serialization
+    if let (Some(used), Some(limit)) = (disk_used_bytes, disk_limit_bytes) {
+        mem["diskUsed"] = serde_json::json!(used);
+        mem["diskLimit"] = serde_json::json!(limit);
+    }
+
     broadcast(
         state,
         "tick",
         serde_json::json!({
             "ts": ts,
-            "mem": mem
+            "mem": mem,
         }),
         BroadcastOpts {
             drop_if_slow: true,

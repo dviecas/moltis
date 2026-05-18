@@ -109,6 +109,9 @@ struct BrowserInstance {
     child_process: Option<tokio::process::Child>,
     /// The browser kind used for this instance.
     kind: Option<BrowserKind>,
+    /// MCP session info for NEBULA_DECK mode (None for other modes).
+    #[allow(dead_code)]
+    mcp_session: Option<crate::types::McpBrowserSession>,
 }
 
 /// Pool of browser instances for reuse.
@@ -142,6 +145,11 @@ impl BrowserPool {
         sandbox: bool,
         browser: Option<BrowserPreference>,
     ) -> Result<String, Error> {
+        // In NEBULA_DECK mode, use MCP backend for browser containers
+        if std::env::var("NEBULA_DECK").is_ok() {
+            return self.get_or_create_via_mcp(session_id).await;
+        }
+
         // Treat empty string as None (generate new session ID)
         let session_id = session_id.filter(|s| !s.is_empty());
 
@@ -276,6 +284,12 @@ impl BrowserPool {
 
         if let Some(instance) = instance {
             let inst = instance.lock().await;
+
+            // Cleanup MCP session if applicable
+            if let Some(ref mcp_session) = inst.mcp_session {
+                self.cleanup_mcp_session(mcp_session).await;
+            }
+
             // Pages are closed when browser is dropped
             drop(inst);
 
@@ -293,6 +307,60 @@ impl BrowserPool {
         }
 
         Ok(())
+    }
+
+    /// Cleanup MCP browser session by calling the backend's cleanup endpoint.
+    async fn cleanup_mcp_session(&self, session: &crate::types::McpBrowserSession) {
+        let backend_base = self
+            .config
+            .mcp_bridge_url
+            .clone()
+            .trim_end_matches("/api/mcp")
+            .to_string();
+
+        let url = format!(
+            "{}/api/tenants/{}/browser-containers/{}",
+            backend_base, self.config.mcp_tenant_id, session.container_id
+        );
+
+        let token = std::env::var("MOLTY_PROXY_TOKEN").unwrap_or_default();
+
+        info!(
+            container_id = %session.container_id,
+            url = %url,
+            "cleaning up MCP browser session"
+        );
+
+        let client = reqwest::Client::new();
+        let result = client
+            .delete(&url)
+            .header("X-Molty-Token", &token)
+            .send()
+            .await;
+
+        match result {
+            Ok(response) => {
+                if response.status().is_success() {
+                    info!(
+                        container_id = %session.container_id,
+                        "MCP browser session cleaned up successfully"
+                    );
+                } else {
+                    warn!(
+                        container_id = %session.container_id,
+                        status = %response.status(),
+                        "MCP browser session cleanup returned non-success status"
+                    );
+                }
+            },
+            Err(e) => {
+                warn!(
+                    container_id = %session.container_id,
+                    error = %e,
+                    "failed to cleanup MCP browser session (fire-and-forget)"
+                );
+            },
+        }
     }
 
     /// Clean up idle browser instances and instances that have exceeded the
@@ -369,6 +437,77 @@ impl BrowserPool {
         inst.kind
     }
 
+    /// Get or create a browser instance via MCP backend (NEBULA_DECK mode).
+    async fn get_or_create_via_mcp(&self, session_id: Option<&str>) -> Result<String, Error> {
+        // Treat empty string as None (generate new session ID)
+        let session_id = session_id.filter(|s| !s.is_empty());
+
+        // Check if we have an existing instance
+        if let Some(sid) = session_id {
+            let instances = self.instances.read().await;
+            if instances.contains_key(sid) {
+                debug!(session_id = sid, "reusing existing MCP browser instance");
+                return Ok(sid.to_string());
+            }
+        }
+
+        // Check pool capacity
+        {
+            if self.config.max_instances > 0 {
+                let instances = self.instances.read().await;
+                if instances.len() >= self.config.max_instances {
+                    drop(instances);
+                    self.cleanup_idle().await;
+
+                    let instances = self.instances.read().await;
+                    if instances.len() >= self.config.max_instances {
+                        return Err(Error::PoolExhausted);
+                    }
+                }
+            }
+
+            let memory_percent = get_memory_usage_percent();
+            if memory_percent >= self.config.memory_limit_percent {
+                self.cleanup_idle().await;
+
+                let memory_after = get_memory_usage_percent();
+                if memory_after >= self.config.memory_limit_percent {
+                    warn!(
+                        memory_usage = memory_after,
+                        threshold = self.config.memory_limit_percent,
+                        "blocking new MCP browser instance due to high memory usage"
+                    );
+                    return Err(Error::PoolExhausted);
+                }
+            }
+        }
+
+        // Create new instance
+        let sid = session_id
+            .map(String::from)
+            .unwrap_or_else(generate_session_id);
+
+        let instance = self.launch_mcp_browser(&sid).await?;
+        let instance = Arc::new(Mutex::new(instance));
+
+        {
+            let mut instances = self.instances.write().await;
+            instances.insert(sid.clone(), instance);
+        }
+
+        #[cfg(feature = "metrics")]
+        {
+            self.active_count
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            moltis_metrics::gauge!(moltis_metrics::browser::INSTANCES_ACTIVE)
+                .set(self.active_count.load(std::sync::atomic::Ordering::Relaxed) as f64);
+            moltis_metrics::counter!(moltis_metrics::browser::INSTANCES_CREATED_TOTAL).increment(1);
+        }
+
+        info!(session_id = sid, "launched new MCP browser instance");
+        Ok(sid)
+    }
+
     /// Launch a new browser instance.
     async fn launch_browser(
         &self,
@@ -385,6 +524,164 @@ impl BrowserPool {
         } else {
             self.launch_host_browser(session_id, browser).await
         }
+    }
+
+    /// Launch a browser via MCP backend (NEBULA_DECK mode).
+    async fn launch_mcp_browser(&self, session_id: &str) -> Result<BrowserInstance, Error> {
+        let bridge_url = self.config.mcp_bridge_url.clone();
+        let tenant_id = self.config.mcp_tenant_id.clone();
+
+        info!(
+            session_id,
+            bridge_url = %bridge_url,
+            tenant_id = %tenant_id,
+            "requesting MCP browser session"
+        );
+
+        // Build MCP JSON-RPC request
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "start_browser_session",
+                "arguments": {
+                    "tenant_id": tenant_id,
+                    "browser_type": "chrome",
+                    "headless": true
+                }
+            }
+        });
+
+        // Send request to MCP bridge
+        let client = reqwest::Client::new();
+        let response = client
+            .post(&bridge_url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| Error::LaunchFailed(format!("MCP request failed: {e}")))?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let error_text = response
+                .text()
+                .await
+                .unwrap_or_else(|_| "unable to read error response".to_string());
+            return Err(Error::LaunchFailed(format!(
+                "MCP request failed with status {status}: {error_text}"
+            )));
+        }
+
+        // Parse MCP response
+        let response_json: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|e| Error::LaunchFailed(format!("failed to parse MCP response: {e}")))?;
+
+        // Extract session info from .result.content[0].text
+        let session_text = response_json
+            .get("result")
+            .and_then(|r| r.get("content"))
+            .and_then(|c| c.get(0))
+            .and_then(|item| item.get("text"))
+            .and_then(|t| t.as_str())
+            .ok_or_else(|| {
+                Error::LaunchFailed("invalid MCP response: missing session info".to_string())
+            })?;
+
+        let session: crate::types::McpBrowserSession = serde_json::from_str(session_text)
+            .map_err(|e| Error::LaunchFailed(format!("failed to parse session info: {e}")))?;
+
+        info!(
+            session_id,
+            container_id = %session.container_id,
+            container_name = %session.container_name,
+            cdp_port = session.cdp_port,
+            "MCP browser session created"
+        );
+
+        // Connect to browser via CDP
+        let cdp_url = format!("ws://{}:{}", session.container_name, session.cdp_port);
+
+        let ws_candidates =
+            websocket_connect_candidates(&cdp_url, self.config.browserless_api_version);
+        let mut last_error = String::new();
+        let mut connected = None;
+        for candidate in &ws_candidates {
+            let attempt_config = HandlerConfig {
+                request_timeout: Duration::from_millis(self.config.navigation_timeout_ms),
+                viewport: Some(chromiumoxide::handler::viewport::Viewport {
+                    width: self.config.viewport_width,
+                    height: self.config.viewport_height,
+                    device_scale_factor: Some(self.config.device_scale_factor),
+                    emulating_mobile: false,
+                    is_landscape: true,
+                    has_touch: false,
+                }),
+                ..Default::default()
+            };
+
+            match Browser::connect_with_config(candidate, attempt_config).await {
+                Ok(pair) => {
+                    if candidate != &cdp_url {
+                        info!(
+                            session_id,
+                            original_ws_url = cdp_url,
+                            ws_url = candidate,
+                            browserless_api_version = %self.config.browserless_api_version,
+                            "MCP browser connected using fallback websocket path"
+                        );
+                    }
+                    connected = Some(pair);
+                    break;
+                },
+                Err(e) => {
+                    last_error = e.to_string();
+                    debug!(
+                        session_id,
+                        ws_url = candidate,
+                        error = %last_error,
+                        "MCP browser websocket candidate failed, trying next"
+                    );
+                },
+            }
+        }
+
+        let (browser, mut handler) = connected.ok_or_else(|| {
+            Error::LaunchFailed(format!(
+                "failed to connect to MCP browser at {} (candidates: {}): {}",
+                cdp_url,
+                ws_candidates.join(", "),
+                last_error
+            ))
+        })?;
+
+        // Spawn handler to process browser events
+        let session_id_clone = session_id.to_string();
+        tokio::spawn(async move {
+            while let Some(event) = handler.next().await {
+                debug!(session_id = session_id_clone, ?event, "MCP browser event");
+            }
+            debug!(
+                session_id = session_id_clone,
+                "MCP browser event handler exited (connection closed)"
+            );
+        });
+
+        info!(session_id, "MCP browser connected successfully");
+
+        Ok(BrowserInstance {
+            browser,
+            pages: HashMap::new(),
+            last_used: Instant::now(),
+            created_at: Instant::now(),
+            sandboxed: true,
+            container: None,
+            child_process: None,
+            kind: None,
+            mcp_session: Some(session),
+        })
     }
 
     /// Launch a browser inside a container (sandboxed mode).
@@ -559,6 +856,7 @@ impl BrowserPool {
             container: Some(container),
             child_process: None,
             kind: None,
+            mcp_session: None,
         })
     }
 
@@ -734,6 +1032,7 @@ impl BrowserPool {
             container: None,
             child_process: None,
             kind: Some(selected.kind),
+            mcp_session: None,
         })
     }
 
@@ -938,6 +1237,7 @@ impl BrowserPool {
             container: None,
             child_process: Some(child),
             kind: Some(spec.kind),
+            mcp_session: None,
         })
     }
 }

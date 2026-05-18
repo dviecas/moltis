@@ -479,6 +479,13 @@ pub struct BrowserConfig {
     pub host_data_dir: Option<PathBuf>,
     /// Browserless API compatibility mode (`v1` or `v2`).
     pub browserless_api_version: BrowserlessApiVersion,
+    /// MCP configuration for NEBULA_DECK mode.
+    /// When enabled, browsers are spawned via the Go backend MCP API instead of Docker.
+    pub mcp_enabled: bool,
+    /// MCP bridge URL for requesting browser containers.
+    pub mcp_bridge_url: String,
+    /// Tenant ID for MCP requests.
+    pub mcp_tenant_id: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -496,6 +503,16 @@ impl fmt::Display for BrowserlessApiVersion {
             Self::V2 => f.write_str("v2"),
         }
     }
+}
+
+/// Browser session info returned by the Go backend's MCP tool.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct McpBrowserSession {
+    pub container_id: String,
+    pub container_name: String,
+    pub cdp_port: u16,
+    pub session_id: String,
+    pub cleanup_token: String,
 }
 
 fn default_sandbox_image() -> String {
@@ -532,6 +549,9 @@ impl Default for BrowserConfig {
             container_host: "127.0.0.1".to_string(),
             host_data_dir: None,
             browserless_api_version: BrowserlessApiVersion::V1,
+            mcp_enabled: false,
+            mcp_bridge_url: "http://backend:8080/api/mcp".to_string(),
+            mcp_tenant_id: "unknown".to_string(),
         }
     }
 }
@@ -582,6 +602,10 @@ impl From<&moltis_config::schema::BrowserConfig> for BrowserConfig {
                 moltis_config::schema::BrowserlessApiVersion::V1 => BrowserlessApiVersion::V1,
                 moltis_config::schema::BrowserlessApiVersion::V2 => BrowserlessApiVersion::V2,
             },
+            mcp_enabled: std::env::var("NEBULA_DECK").is_ok(),
+            mcp_bridge_url: std::env::var("BRIDGE_URL")
+                .unwrap_or_else(|_| "http://backend:8080/api/mcp".to_string()),
+            mcp_tenant_id: std::env::var("TENANT_ID").unwrap_or_else(|_| "unknown".to_string()),
         }
     }
 }

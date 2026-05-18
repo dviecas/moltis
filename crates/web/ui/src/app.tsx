@@ -89,6 +89,9 @@ interface MemInfo {
 	total: number;
 	localLlamaCpp?: number;
 	local_llama_cpp?: number;
+	diskUsed?: number;
+	diskTotal?: number;
+	diskLimit?: number;
 }
 
 interface IdentityInfo {
@@ -257,27 +260,23 @@ function applyMemory(mem: MemInfo | null): void {
 		localLlamaCpp = mem.local_llama_cpp;
 	}
 	const localLlamaPart = localLlamaCpp > 0 ? ` (llama.cpp ${fmt(localLlamaCpp)})` : "";
-	el.textContent = `${fmt(mem.process)}${localLlamaPart} \u00b7 ${fmt(mem.available)} free / ${fmt(mem.total)}`;
-}
+	
+	let text = `RAM ${fmt(mem.process)}${localLlamaPart} / ${fmt(mem.total)}`;
 
-function applyDisk(disk: [number, number] | null): void {
-	if (!disk) return;
-	const el = document.getElementById("diskInfo");
-	if (!el) return;
-	const [used, limit] = disk;
-	const fmt = (b: number): string => prettyBytes(b, { maximumFractionDigits: 0, space: false });
-	el.textContent = `${fmt(used)} / ${fmt(limit)}`;
-	el.style.display = "";
+	// Disk display (NEBULA_DECK mode)
+	const diskTotal = mem.diskTotal ?? mem.diskLimit;
+	if (mem.diskUsed != null && diskTotal != null) {
+		text += ` \u00b7 Disk ${fmt(mem.diskUsed)} / ${fmt(diskTotal)}`;
+	}
+
+	el.textContent = text;
 }
 
 applyMemory(gon.get("mem") as MemInfo | null);
 gon.onChange("mem", applyMemory as (v: unknown) => void);
-applyDisk(gon.get("disk") as [number, number] | null);
-gon.onChange("disk", applyDisk as (v: unknown) => void);
 onEvent("tick", (_payload: unknown) => {
 	const payload = _payload as Record<string, unknown>;
 	applyMemory(payload.mem as MemInfo | null);
-	applyDisk(payload.disk as [number, number] | null);
 });
 
 // Command palette button — wire up click handler.
@@ -484,6 +483,13 @@ fetch("/api/auth/status")
 function showUpdateBanner(update: { available?: boolean; latest_version?: string; release_url?: string } | null): void {
 	const el = document.getElementById("updateBanner");
 	if (!el) return;
+
+	// Hide update banner in NEBULA_DECK (SaaS) mode
+	const nebulaDeck = gon.get("nebula_deck");
+	if (nebulaDeck) {
+		el.style.display = "none";
+		return;
+	}
 
 	const latestVersion = update?.latest_version || null;
 	currentUpdateVersion = latestVersion;

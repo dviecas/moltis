@@ -1055,6 +1055,12 @@ pub struct MemoryStats {
     pub available: u64,
     /// System total memory in bytes.
     pub total: u64,
+    /// Disk usage in bytes (only populated when NEBULA_DECK=true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_used: Option<u64>,
+    /// Disk total in bytes (only populated when NEBULA_DECK=true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_total: Option<u64>,
 }
 
 // Allow `Json` to be used as a SimpleObject field (it implements OutputType via Scalar).

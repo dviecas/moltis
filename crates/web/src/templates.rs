@@ -1,6 +1,13 @@
 //! SPA templates, gon data, and template rendering.
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
+
+use std::time::Instant;
 
 use {
     askama::Template,
@@ -11,6 +18,16 @@ use {
     moltis_gateway::state::GatewayState,
     tracing::warn,
 };
+
+struct CachedDiskUsage {
+    used_bytes: u64,
+    cached_at: Instant,
+}
+
+static DISK_USAGE_CACHE: LazyLock<Mutex<Option<CachedDiskUsage>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+const DISK_USAGE_TTL: Duration = Duration::from_secs(60);
 
 use crate::assets::{asset_content_hash, is_dev_assets};
 
@@ -74,8 +91,6 @@ pub(crate) struct GonData {
     git_branch: Option<String>,
     mem: MemSnapshot,
     #[serde(skip_serializing_if = "Option::is_none")]
-    disk: Option<(u64, u64)>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     deploy_platform: Option<String>,
     channels_offered: Vec<String>,
     channel_descriptors: Vec<moltis_channels::ChannelDescriptor>,
@@ -121,6 +136,11 @@ pub(crate) struct MemSnapshot {
     local_llama_cpp: Option<u64>,
     available: u64,
     total: u64,
+    // NEW: disk fields (only populated when NEBULA_DECK=true)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disk_used: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disk_total: Option<u64>,
 }
 
 /// Recursively calculate the total size of a directory in bytes.
@@ -157,65 +177,77 @@ fn get_dir_size(path: impl AsRef<Path>) -> u64 {
     total_size
 }
 
-/// Collect disk usage information for the data directory.
-/// Returns (used_bytes, limit_bytes) if NEBULA_DECK=true, None otherwise.
-/// Limit is read from NEBULA_STORAGE_LIMIT env var (defaults to 1GB).
-fn collect_disk_usage(data_dir: &str) -> Option<(u64, u64)> {
-    // Check if NEBULA_DECK is set to true
-    if std::env::var("NEBULA_DECK").map_or(false, |v| v == "true") {
-        // Get storage limit from environment variable, default to 1GB
-        let limit_bytes = std::env::var("NEBULA_STORAGE_LIMIT")
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(1_073_741_824); // 1GB in bytes
-
-        // Calculate used space
-        let used_bytes = get_dir_size(data_dir);
-
-        Some((used_bytes, limit_bytes))
-    } else {
-        // NEBULA_DECK is not set, return None
-        None
+/// Collect disk usage for the data directory.
+/// Caller is responsible for gating on NEBULA_DECK.
+fn collect_disk_usage(data_dir: &str) -> Option<u64> {
+    // Check cache first (runs inside spawn_blocking, so std::sync::Mutex is fine)
+    if let Ok(guard) = DISK_USAGE_CACHE.lock() {
+        if let Some(ref cached) = *guard {
+            if cached.cached_at.elapsed() < DISK_USAGE_TTL {
+                return Some(cached.used_bytes);
+            }
+        }
     }
+
+    // Cache miss or expired — compute
+    let used_bytes = get_dir_size(data_dir);
+
+    if let Ok(mut guard) = DISK_USAGE_CACHE.lock() {
+        *guard = Some(CachedDiskUsage {
+            used_bytes,
+            cached_at: Instant::now(),
+        });
+    }
+
+    Some(used_bytes)
 }
 
-/// Collect container memory usage and limits from cgroup files.
-/// Returns (used_bytes, limit_bytes) if successful, None if not in container or fallback needed.
-fn collect_container_mem() -> Option<(u64, u64)> {
+/// Collect container memory usage from cgroup files.
+/// Returns used_bytes if successful, None if not in container or fallback needed.
+fn collect_container_mem() -> Option<u64> {
     // Try cgroup v2 first
-    let limit = std::fs::read_to_string("/sys/fs/cgroup/memory.max").ok()?;
-    let limit = limit.trim();
-    if limit == "max" {
-        // No limit set, fall back to sysinfo
-        return None;
-    }
-    let limit: u64 = limit.parse().ok()?;
-
     let current = std::fs::read_to_string("/sys/fs/cgroup/memory.current").ok()?;
     let current: u64 = current.trim().parse().ok()?;
 
-    Some((current, limit))
+    Some(current)
 }
 
 /// Collect a point-in-time memory snapshot (process RSS + local llama.cpp +
 /// system memory).
 pub(crate) fn collect_mem_snapshot(nebula_deck: bool) -> MemSnapshot {
     if nebula_deck {
-        if let Some((current, limit)) = collect_container_mem() {
-            // In container mode: use cgroup data
+        if let Some(current) = collect_container_mem() {
             let local_llama_cpp = moltis_gateway::server::local_llama_cpp_bytes_for_ui();
+            let limit = std::fs::read_to_string("/sys/fs/cgroup/memory.max")
+                .ok()
+                .and_then(|s| {
+                    let s = s.trim();
+                    if s == "max" {
+                        None
+                    } else {
+                        s.parse::<u64>().ok()
+                    }
+                })
+                .unwrap_or(0);
+
+            let data_dir = moltis_config::data_dir().display().to_string();
+            let disk_used = collect_disk_usage(&data_dir);
+            let disk_total = std::env::var("DISK_LIMIT_BYTES")
+                .ok()
+                .and_then(|s| s.parse().ok());
+
             MemSnapshot {
                 process: current,
                 local_llama_cpp: (local_llama_cpp > 0).then_some(local_llama_cpp),
                 available: limit.saturating_sub(current),
                 total: limit,
+                disk_used,
+                disk_total,
             }
         } else {
-            // Fallback to sysinfo if cgroup reading fails
             collect_mem_snapshot_fallback()
         }
     } else {
-        // Normal mode: use sysinfo
         collect_mem_snapshot_fallback()
     }
 }
@@ -248,6 +280,8 @@ fn collect_mem_snapshot_fallback() -> MemSnapshot {
         local_llama_cpp: (local_llama_cpp > 0).then_some(local_llama_cpp),
         available,
         total,
+        disk_used: None,  // None in fallback mode
+        disk_total: None, // None in fallback mode
     }
 }
 
@@ -481,7 +515,7 @@ pub(crate) async fn build_gon_data(gw: &GatewayState) -> GonData {
 
     let nebula_deck = std::env::var("NEBULA_DECK").map_or(false, |v| v == "true");
 
-    let gon_start = std::time::Instant::now();
+    let gon_start = Instant::now();
 
     let port = gw.port;
     let identity = gw
@@ -651,19 +685,9 @@ pub(crate) async fn build_gon_data(gw: &GatewayState) -> GonData {
             .await
             .ok()
             .flatten(),
-        mem: tokio::task::spawn_blocking({
-            let nebula_deck = nebula_deck;
-            move || collect_mem_snapshot(nebula_deck)
-        })
-        .await
-        .unwrap_or_default(),
-        disk: tokio::task::spawn_blocking({
-            let data_dir = moltis_config::data_dir().to_string_lossy().to_string();
-            move || collect_disk_usage(&data_dir)
-        })
-        .await
-        .ok()
-        .flatten(),
+        mem: tokio::task::spawn_blocking(move || collect_mem_snapshot(nebula_deck))
+            .await
+            .unwrap_or_default(),
         deploy_platform: gw.deploy_platform.clone(),
         channels_offered,
         channel_descriptors,
@@ -729,13 +753,12 @@ fn resolve_channels_offered(cached_channels_offered: Vec<String>) -> Vec<String>
 // ── Templates ────────────────────────────────────────────────────────────────
 
 /// Unix epoch (milliseconds) captured once at process startup.
-pub(crate) static PROCESS_STARTED_AT_MS: std::sync::LazyLock<u64> =
-    std::sync::LazyLock::new(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64
-    });
+pub(crate) static PROCESS_STARTED_AT_MS: LazyLock<u64> = LazyLock::new(|| {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+});
 
 pub(crate) const SHARE_IMAGE_URL: &str = "https://www.moltis.org/og-social.jpg?v=4";
 
@@ -881,7 +904,7 @@ fn build_asset_prefix() -> String {
             .as_millis();
         format!("/assets/v/{ts}/")
     } else {
-        static HASH: std::sync::LazyLock<String> = std::sync::LazyLock::new(asset_content_hash);
+        static HASH: LazyLock<String> = LazyLock::new(asset_content_hash);
         format!("/assets/v/{}/", *HASH)
     }
 }
@@ -988,20 +1011,17 @@ pub(crate) async fn render_spa_template(
     let asset_prefix = build_asset_prefix();
     let nonce = build_nonce();
 
-    let gon =
-        match tokio::time::timeout(std::time::Duration::from_secs(10), build_gon_data(gateway))
-            .await
-        {
-            Ok(gon) => gon,
-            Err(_) => {
-                tracing::error!("build_gon_data timed out after 10s — possible deadlock");
-                return render_error_page(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    ErrorPageKind::InternalServerError,
-                    None,
-                );
-            },
-        };
+    let gon = match tokio::time::timeout(Duration::from_secs(10), build_gon_data(gateway)).await {
+        Ok(gon) => gon,
+        Err(_) => {
+            tracing::error!("build_gon_data timed out after 10s — possible deadlock");
+            return render_error_page(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ErrorPageKind::InternalServerError,
+                None,
+            );
+        },
+    };
 
     let body = match template {
         SpaTemplate::Index => {

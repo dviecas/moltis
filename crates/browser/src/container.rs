@@ -1059,6 +1059,11 @@ pub fn is_apple_container_available() -> bool {
 /// Check if any container runtime is available and functional.
 #[must_use]
 pub fn is_container_available() -> bool {
+    // In NEBULA_DECK mode, containers are managed by the Go backend
+    if std::env::var("NEBULA_DECK").is_ok() {
+        return false;
+    }
+
     #[cfg(target_os = "macos")]
     if is_apple_container_available() {
         return true;
