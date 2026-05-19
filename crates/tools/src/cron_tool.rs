@@ -638,39 +638,7 @@ impl AgentTool for CronTool {
     }
 
     fn description(&self) -> &str {
-        "Manage scheduled tasks (reminders, recurring jobs, cron schedules).\n\
-         \n\
-         For reminders and recurring tasks that should produce a response in the \
-         main conversation (e.g. \"tell me a joke every day at 9am\"), use:\n\
-         - sessionTarget: \"main\"\n\
-         - payload.kind: \"systemEvent\"\n\
-         - payload.text: a message that will be injected as if the user typed it \
-           (the agent will then process it and respond). Write the text as an \
-           instruction to yourself, e.g. \"Tell me a funny joke.\"\n\
-         \n\
-         For isolated background tasks (no main session interaction), use:\n\
-         - sessionTarget: \"isolated\"\n\
-         - payload.kind: \"agentTurn\"\n\
-         - payload.message: the prompt for the isolated agent run\n\
-         \n\
-         To deliver the agent output to a channel (e.g. Telegram) after the run:\n\
-         - payload.deliver: true\n\
-         - payload.channel: the channel account identifier (e.g. the Telegram \
-           bot username like \"my_telegram_bot\")\n\
-         - payload.to: the recipient chat ID (e.g. \"123456789\")\n\
-         All three fields are required together. deliver=true without channel \
-         and to will be rejected. Delivery only works with agentTurn payloads.\n\
-         \n\
-         Important constraints:\n\
-         - sessionTarget \"main\" requires payload kind \"systemEvent\"\n\
-         - sessionTarget \"isolated\" requires payload kind \"agentTurn\"\n\
-         - When the user asks to send output to a channel, always use \
-           sessionTarget \"isolated\" + kind \"agentTurn\" + deliver fields\n\
-         \n\
-         Optional execution controls for agent turns:\n\
-         - payload.model: model id for this job\n\
-         - sandbox.enabled: true for sandbox execution, false for host\n\
-         - sandbox.image: optional sandbox image override"
+        "Manage scheduled tasks (reminders, recurring jobs, cron schedules). Actions: status, list, add, update, remove, run, runs."
     }
 
     fn parameters_schema(&self) -> Value {

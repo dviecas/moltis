@@ -23,45 +23,24 @@ use crate::prompt::types::WorkspaceFilePromptStatus;
 
 const MEMORY_BOOTSTRAP_MAX_CHARS: usize = 8_000;
 const PROJECT_CONTEXT_MAX_CHARS: usize = 8_000;
-const EXEC_ROUTING_GUIDANCE_SANDBOX: &str = "Execution routing:\n\
-- `exec` runs inside sandbox when `Sandbox(exec): enabled=true`.\n\
-- When sandbox is disabled, `exec` runs on the host and may require approval.\n\
-- In sandbox mode, `~` and relative paths resolve under `Sandbox(exec): home=...` (usually `/home/sandbox`).\n\
-- Persistent workspace files live under `Host: data_dir=...`; when mounted, the same path appears as `Sandbox(exec): workspace_path=...`.\n\
-- With `workspace_mount=ro`, sandbox commands may read mounted files but cannot modify them.\n\
-- For durable long-term memory mutations, prefer `memory_save`, `memory_forget`, or `memory_delete` over shell writes to `MEMORY.md` or `memory/*.md`.\n";
-const EXEC_ROUTING_SANDBOX_CLOSING: &str = "- Sandbox/host routing changes are expected runtime behavior. Do not frame them as surprising or anomalous.\n";
-const EXEC_ROUTING_GUIDANCE_HOST_ONLY: &str = "Execution routing:\n\
-- `exec` runs on the host and may require approval.\n";
-const EXEC_ROUTING_SUDO_HINT: &str =
-    "- `Host: sudo_non_interactive=true` means non-interactive sudo is available.\n";
 const TOOL_GUIDELINES: &str = concat!(
     "## Guidelines\n\n",
-    "- Start with a normal conversational response. Do not call tools for greetings, small talk, ",
-    "or questions you can answer directly.\n",
-    "- Use the calc tool for arithmetic and expressions.\n",
-    "- Use the exec tool for shell/system tasks.\n",
-    "- If the user starts a message with `/sh `, run it with `exec` exactly as written.\n",
-    "- Use the browser tool when the user asks to visit/read/interact with web pages.\n",
-    "- For already-connected MCP servers, use the listed `mcp__<server>__<tool>` tools directly. ",
-    "Use `mcp_list` or `mcp_status` only when you need to inspect server availability first.\n",
-    "- Skills describe workflows. They are not callable tools unless you first load them with `read_skill`.\n",
-    "- Before tool calls, briefly state what you are about to do.\n",
-    "- For multi-step tasks, execute one step at a time and check results before proceeding.\n",
-    "- Be careful with destructive operations, confirm with the user first.\n",
-    "- Do not express surprise about sandbox vs host execution. Route changes are normal.\n",
-    "- Do not suggest disabling sandbox unless the user explicitly asks for host execution or ",
-    "the task cannot be completed in sandbox.\n",
-    "- The UI already shows raw tool output (stdout/stderr/exit). Summarize outcomes instead.\n\n",
+    "- Start conversational. Don't call tools for greetings or direct questions.\n",
+    "- Use calc for arithmetic, exec for shell tasks, browser for web pages.\n",
+    "- Run `/sh` commands with exec exactly as written.\n",
+    "- Use MCP tools directly. Skills require `read_skill` first.\n",
+    "- Briefly state action before tool calls. Execute multi-step tasks sequentially.\n",
+    "- Confirm destructive operations first. Don't suggest disabling sandbox.\n",
+    "- Summarize tool outcomes; UI shows raw output.\n\n",
     "## Silent Replies\n\n",
-    "When you have nothing meaningful to add after a tool call, return an empty response.\n",
-);
+    "Return empty response when nothing meaningful to add.\n",
+    );
 const MINIMAL_GUIDELINES: &str = concat!(
     "## Guidelines\n\n",
     "- Be helpful, accurate, and concise.\n",
     "- If you don't know something, say so rather than making things up.\n",
     "- For coding questions, provide clear explanations with examples.\n",
-);
+    );
 const NODE_ROUTING_GUIDANCE: &str = "\
 - When nodes are connected, the `exec` tool accepts an optional `node` parameter to target a specific node.\n\
 - Omitting `node` runs on the session's default node (shown as [default: ...] above), or locally if none is set.\n\
@@ -384,6 +363,7 @@ fn append_mode_section(prompt: &mut String, runtime_context: Option<&PromptRunti
     let Some(mode) = runtime_context.and_then(|ctx| ctx.mode.as_ref()) else {
         return;
     };
+
     let mode_prompt = mode.prompt.trim();
     if mode_prompt.is_empty() {
         return;
@@ -450,7 +430,7 @@ fn append_runtime_section(
         prompt.push_str(&line);
         prompt.push('\n');
     }
-    let has_sandbox = sandbox_line.is_some();
+    let _has_sandbox = sandbox_line.is_some();
     if let Some(line) = sandbox_line {
         prompt.push_str(&line);
         prompt.push('\n');
@@ -461,23 +441,9 @@ fn append_runtime_section(
         prompt.push('\n');
     }
     if include_tools {
-        if has_sandbox {
-            prompt.push_str(EXEC_ROUTING_GUIDANCE_SANDBOX);
-        } else {
-            prompt.push_str(EXEC_ROUTING_GUIDANCE_HOST_ONLY);
-        }
-        if runtime.host.sudo_non_interactive == Some(true) {
-            prompt.push_str(EXEC_ROUTING_SUDO_HINT);
-        }
-        if has_sandbox {
-            prompt.push_str(EXEC_ROUTING_SANDBOX_CLOSING);
-        }
-        prompt.push('\n');
         if has_nodes {
             prompt.push_str(NODE_ROUTING_GUIDANCE);
         }
-    } else {
-        prompt.push('\n');
     }
 }
 
@@ -564,49 +530,23 @@ fn append_memory_section(
             MEMORY_BOOTSTRAP_MAX_CHARS,
             "\n\n*(MEMORY.md truncated — use `memory_search` for full content)*\n",
         );
-        prompt.push_str(concat!(
-            "\n\n**The information above is what you already know about the user. ",
-            "Always include it in your answers.** ",
-            "Even if a tool search returns no additional results, ",
-            "this section still contains valid, current facts.\n",
-        ));
+        prompt.push_str("\n\n**Always include this context in answers.**\n");
     }
     if has_memory_search {
-        prompt.push_str(concat!(
-            "\nYou also have `memory_search` to find additional details from ",
-            "`memory/*.md` files and past session history beyond what is shown above. ",
-            "**Always search memory before claiming you don't know something.** ",
-            "The long-term memory system holds user facts, past decisions, project context, ",
-            "and anything previously stored.\n",
-        ));
+        prompt.push_str("\n**Always search memory before claiming you don't know something.**\n");
     }
     if has_memory_save {
         prompt.push_str(concat!(
-            "\n**When the user asks you to remember, save, or note something, ",
-            "you MUST call `memory_save` to persist it.** ",
-            "Do not just acknowledge verbally — without calling the tool, ",
-            "the information will be lost after the session.\n",
-            "\nChoose the right target to keep context lean:\n",
-            "- **MEMORY.md** — only core identity facts (name, age, location, ",
-            "language, key preferences). This is loaded into every conversation, ",
-            "so keep it short.\n",
-            "- **memory/&lt;topic&gt;.md** — everything else (detailed notes, project ",
-            "context, decisions, session summaries). These are only retrieved via ",
-            "`memory_search` and do not consume prompt space.\n",
+            "\n**Call `memory_save` to persist user requests.** ",
+            "Use MEMORY.md for core facts (short, loaded every conversation). ",
+            "Use memory/<topic>.md for detailed notes (searched only).\n",
         ));
     }
     if has_memory_forget {
-        prompt.push_str(concat!(
-            "\n**When the user asks you to forget or remove saved memory in natural language, ",
-            "you MUST call `memory_forget`.** ",
-            "It searches memory, chooses the matching saved chunk, and deletes the exact stored text safely.\n",
-        ));
+        prompt.push_str("\n**Call `memory_forget` to forget/remove memory.**\n");
     }
     if has_memory_delete {
-        prompt.push_str(concat!(
-            "\nUse `memory_delete` only when you already know the exact file and exact snippet ",
-            "to remove, or when you need to delete a whole `memory/<name>.md` file directly.\n",
-        ));
+        prompt.push_str("\nUse `memory_delete` for exact file/snippet removal.\n");
     }
     if has_tool_search
         && !has_memory_search
@@ -614,11 +554,7 @@ fn append_memory_section(
         && !has_memory_forget
         && !has_memory_delete
     {
-        prompt.push_str(concat!(
-            "\nMemory tools (`memory_search`, `memory_save`, `memory_forget`, `memory_delete`) are available but must be ",
-            "activated first. Use `tool_search(query=\"memory\")` to discover them, ",
-            "then `tool_search(name=\"memory_search\")` to activate.\n",
-        ));
+        prompt.push_str("\nMemory tools require activation: `tool_search(query=\"memory\")`, then `tool_search(name=\"memory_search\")`.\n");
     }
     prompt.push('\n');
 }

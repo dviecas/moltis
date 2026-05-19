@@ -432,8 +432,7 @@ impl AgentTool for CalcTool {
     }
 
     fn description(&self) -> &str {
-        "Evaluate arithmetic expressions safely. Supports +, -, *, /, %, ^, unary +/- and parentheses. \
-         No variables, functions, or assignments."
+        "Evaluate arithmetic expressions."
     }
 
     fn parameters_schema(&self) -> Value {

@@ -89,7 +89,7 @@ impl AgentTool for NodesListTool {
     }
 
     fn description(&self) -> &str {
-        "List all connected remote device nodes with their platform, capabilities, and telemetry."
+        "List connected remote nodes with platform, capabilities, telemetry."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {
@@ -125,7 +125,7 @@ impl AgentTool for NodesDescribeTool {
     }
 
     fn description(&self) -> &str {
-        "Get detailed information about a specific connected node by id or name."
+        "Get details for a connected node by id or name."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {
@@ -174,8 +174,7 @@ impl AgentTool for NodesSelectTool {
     }
 
     fn description(&self) -> &str {
-        "Set or clear the default remote node for the current chat session. \
-         Pass a node id or name to target it, or null/omit to revert to local execution."
+        "Set or clear default remote node for session."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

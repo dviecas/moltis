@@ -54,9 +54,7 @@ impl AgentTool for CreateSkillTool {
     }
 
     fn description(&self) -> &str {
-        "Create a new personal skill. Writes a SKILL.md file to <data_dir>/skills/<name>/. \
-         This is persistent workspace storage (not sandbox ~/skills). \
-         The skill will be available on the next message automatically."
+        "Create personal skill. Persistent workspace storage."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -182,7 +180,7 @@ impl AgentTool for UpdateSkillTool {
     }
 
     fn description(&self) -> &str {
-        "Update an existing personal skill. Overwrites the SKILL.md file."
+        "Update personal skill. Overwrites SKILL.md."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -308,7 +306,7 @@ impl AgentTool for DeleteSkillTool {
     }
 
     fn description(&self) -> &str {
-        "Delete a personal skill. Removes the full skill directory, including supplementary files."
+        "Delete personal skill and all files."
     }
 
     fn parameters_schema(&self) -> Value {

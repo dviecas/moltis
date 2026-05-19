@@ -726,9 +726,7 @@ impl AgentTool for WebSearchTool {
     }
 
     fn description(&self) -> &str {
-        "Search the web and return results. Use this when you need up-to-date information, \
-         current events, or facts you're unsure about. Results are localized to the \
-         user's preferred language when the search provider supports it."
+        "Search web and return results."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

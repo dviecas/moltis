@@ -77,8 +77,7 @@ impl AgentTool for SessionsCreateTool {
     }
 
     fn description(&self) -> &str {
-        "Create a new chat session or resolve an existing one. \
-         Optionally set label/model/project and inherit agent persona from another session."
+        "Create or resolve session. Optionally set label/model/project."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -146,8 +145,7 @@ impl AgentTool for SessionsDeleteTool {
     }
 
     fn description(&self) -> &str {
-        "Delete a chat session and its history by key. \
-         Deleting the main session is not allowed."
+        "Delete session and history. Main session cannot be deleted."
     }
 
     fn parameters_schema(&self) -> Value {

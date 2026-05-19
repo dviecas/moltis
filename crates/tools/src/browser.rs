@@ -164,24 +164,7 @@ impl AgentTool for BrowserTool {
     }
 
     fn description(&self) -> &str {
-        "Control a real browser to interact with web pages.\n\n\
-         USE THIS TOOL when the user says 'browse', 'browser', 'open in browser', \
-         or needs interaction (clicking, forms, screenshots, JavaScript-heavy pages).\n\n\
-         REQUIRED: You MUST specify an 'action' parameter. Example:\n\
-         {\"action\": \"navigate\", \"url\": \"https://example.com\"}\n\n\
-         Actions: navigate, screenshot, snapshot, click, type, scroll, evaluate, wait, close\n\n\
-         BROWSER CHOICE: optionally set \"browser\" to choose one (auto, chrome, chromium, \
-         edge, brave, opera, vivaldi, arc, obscura, lightpanda). If no browser is installed, Moltis will try \
-         to auto-install one.\n\n\
-         SESSION: The browser session is automatically tracked per chat session. \
-         After 'navigate', subsequent actions in the same chat will reuse the same \
-         browser. No need to pass session_id.\n\n\
-         WORKFLOW:\n\
-         1. {\"action\": \"navigate\", \"url\": \"...\"} - opens URL in browser\n\
-         2. {\"action\": \"snapshot\"} - get interactive elements with ref numbers\n\
-         3. {\"action\": \"click\", \"ref_\": N} - click element by ref number\n\
-         4. {\"action\": \"screenshot\"} - capture the current view\n\
-         5. {\"action\": \"close\"} - close the browser when done"
+        "Interactive browser automation. Actions: navigate, screenshot, snapshot, click, type, scroll, evaluate, wait, close."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

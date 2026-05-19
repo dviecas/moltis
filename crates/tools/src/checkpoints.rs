@@ -265,7 +265,7 @@ impl AgentTool for CheckpointsListTool {
     }
 
     fn description(&self) -> &str {
-        "List recent automatic checkpoints created before built-in file mutations."
+        "List automatic checkpoints for file mutations."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -315,7 +315,7 @@ impl AgentTool for CheckpointRestoreTool {
     }
 
     fn description(&self) -> &str {
-        "Restore a built-in file or directory mutation from an automatic checkpoint."
+        "Restore file mutation from automatic checkpoint."
     }
 
     fn parameters_schema(&self) -> Value {

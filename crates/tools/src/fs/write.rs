@@ -246,9 +246,7 @@ impl AgentTool for WriteTool {
     }
 
     fn description(&self) -> &str {
-        "Atomically write a file to the local filesystem. Parent directories \
-         must already exist. Refuses to follow symlinks. The entire file is \
-         replaced — use `Edit` for surgical changes."
+        "Atomically write file. Parent dirs must exist. No symlinks."
     }
 
     fn parameters_schema(&self) -> Value {

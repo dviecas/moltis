@@ -313,10 +313,7 @@ impl AgentTool for MultiEditTool {
     }
 
     fn description(&self) -> &str {
-        "Apply multiple sequential edits to a single file as one atomic \
-         operation. Each edit sees the output of previous edits. Either all \
-         edits succeed or none are applied (full rollback on any failure). \
-         Each edit follows the same uniqueness rules as `Edit`."
+        "Apply multiple sequential edits atomically. All succeed or rollback."
     }
 
     fn parameters_schema(&self) -> Value {

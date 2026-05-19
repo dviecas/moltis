@@ -347,10 +347,7 @@ impl AgentTool for SandboxPackagesTool {
     }
 
     fn description(&self) -> &str {
-        "List packages pre-installed in the sandbox container, grouped by category. \
-         Call this before running commands that need specific tools (image processing, \
-         audio/video, document conversion, GIS, email, CalDAV, etc.) to check what's \
-         available. Also reports extra packages installed at runtime if a container is running."
+        "List pre-installed sandbox packages by category."
     }
 
     fn parameters_schema(&self) -> Value {

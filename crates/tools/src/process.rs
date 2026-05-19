@@ -361,8 +361,7 @@ impl AgentTool for ProcessTool {
     }
 
     fn description(&self) -> &str {
-        "Manage interactive terminal processes (TUI apps, REPLs, long-running commands) \
-         via tmux sessions in the sandbox. Actions: start, poll, send_keys, paste, kill, list."
+        "Manage terminal processes via tmux. Actions: start, poll, send_keys, paste, kill, list."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

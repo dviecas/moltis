@@ -14,16 +14,11 @@ const DEFAULT_MAX_CHARS: usize = 30_000;
 
 /// Generate the `<available_skills>` XML block for injection into the system prompt.
 ///
-/// Uses a two-tier format strategy with a character budget (default 30 KB):
+/// Uses compact format only (no descriptions) to reduce context window bloat.
+/// Full skill descriptions are available on-demand via the `read_skill` tool.
 ///
-/// 1. **Full format** — each skill gets `name`, `source`, `category`, and
-///    description. Used when all skills fit within the budget.
-/// 2. **Compact format** — drops descriptions, keeps only `name`, `source`,
-///    and `category`. Triggered when full format exceeds the budget. Preserves
-///    awareness of all skills before dropping any.
-///
-/// If even compact format exceeds the budget, skills are truncated (lowest
-/// priority last — bundled skills are appended after user skills).
+/// If compact format exceeds the character budget (default 30 KB), skills are
+/// truncated (lowest priority last — bundled skills are appended after user skills).
 pub fn generate_skills_prompt(skills: &[SkillMetadata]) -> String {
     generate_skills_prompt_with_budget(skills, DEFAULT_MAX_CHARS)
 }
@@ -36,17 +31,11 @@ pub fn generate_skills_prompt_with_budget(skills: &[SkillMetadata], max_chars: u
 
     let activation = build_activation_instruction();
 
-    // Try full format first.
-    let full = build_skills_block(skills, Format::Full);
-    if full.len() + activation.len() <= max_chars {
-        return format!("## Available Skills\n\n{full}\n{activation}");
-    }
-
-    // Fall back to compact format (drop descriptions).
-    let compact = build_skills_block(skills, Format::Compact);
+    // Always use compact format (no descriptions) to reduce context window bloat.
+    let compact = build_skills_block(skills);
     if compact.len() + activation.len() <= max_chars {
         return format!(
-            "## Available Skills (compact — call `{READ_SKILL_TOOL_NAME}` to see full descriptions)\n\n\
+            "## Available Skills\n\n\
              {compact}\n{activation}"
         );
     }
@@ -56,28 +45,22 @@ pub fn generate_skills_prompt_with_budget(skills: &[SkillMetadata], max_chars: u
     let mut hi = skills.len();
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        let block = build_skills_block(&skills[..mid], Format::Compact);
+        let block = build_skills_block(&skills[..mid]);
         if block.len() + activation.len() <= max_chars {
             lo = mid;
         } else {
             hi = mid - 1;
         }
     }
-    let truncated = build_skills_block(&skills[..lo], Format::Compact);
+    let truncated = build_skills_block(&skills[..lo]);
     format!(
-        "## Available Skills (compact, showing {lo} of {} — call `{READ_SKILL_TOOL_NAME}` to browse all)\n\n\
+        "## Available Skills (showing {lo} of {} — call `{READ_SKILL_TOOL_NAME}` to browse all)\n\n\
          {truncated}\n{activation}",
         skills.len()
     )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Format {
-    Full,
-    Compact,
-}
-
-fn build_skills_block(skills: &[SkillMetadata], format: Format) -> String {
+fn build_skills_block(skills: &[SkillMetadata]) -> String {
     let mut out = String::from("<available_skills>\n");
     for skill in skills {
         let source = match skill.source.as_ref() {
@@ -90,20 +73,10 @@ fn build_skills_block(skills: &[SkillMetadata], format: Format) -> String {
             .as_deref()
             .map(|c| format!(" category=\"{c}\""))
             .unwrap_or_default();
-        match format {
-            Format::Full => {
-                out.push_str(&format!(
-                    "<skill name=\"{}\" source=\"{}\"{category_attr}>\n{}\n</skill>\n",
-                    skill.name, source, skill.description,
-                ));
-            },
-            Format::Compact => {
-                out.push_str(&format!(
-                    "<skill name=\"{}\" source=\"{}\"{category_attr} />\n",
-                    skill.name, source,
-                ));
-            },
-        }
+        out.push_str(&format!(
+            "<skill name=\"{}\" source=\"{}\"{category_attr} />\n",
+            skill.name, source,
+        ));
     }
     out.push_str("</available_skills>\n");
     out
@@ -132,18 +105,9 @@ fn build_activation_instruction() -> String {
 /// complex tasks. Appended after the `<available_skills>` block when
 /// `[skills] enable_self_improvement = true` (the default).
 pub fn generate_skill_self_improvement_prompt() -> &'static str {
-    "\
-## Skill Self-Improvement
-
-You have tools to create, read, update, and delete personal skills. Use them proactively:
-
-- After completing a complex task (5+ tool calls), consider saving the approach as a reusable skill with `create_skill`
-- After fixing a tricky error or discovering a non-obvious workflow, save it so you don't have to rediscover it
-- When a skill you're using has stale or incorrect instructions, fix it with `patch_skill` (surgical find/replace) or `update_skill` (full rewrite)
-- When you notice a skill could benefit from reference data, use `write_skill_files` to add sidecar files
-
-Do NOT create skills for trivial or one-off tasks. Good skills encode multi-step procedures, domain-specific knowledge, or workflows that are likely to recur.
-"
+    "## Skill Self-Improvement\n\n\
+     After complex tasks or tricky discoveries, save reusable skills via `create_skill`/`update_skill`. \
+     Don't create skills for one-off tasks.\n"
 }
 
 #[cfg(test)]

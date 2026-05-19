@@ -112,9 +112,7 @@ impl AgentTool for FirecrawlScrapeTool {
     }
 
     fn description(&self) -> &str {
-        "Scrape a web page using Firecrawl and return clean markdown content. \
-         Useful for JavaScript-heavy or bot-protected pages where plain web_fetch \
-         produces poor results. Requires a Firecrawl API key."
+        "Scrape web page via Firecrawl for JS-heavy/bot-protected pages."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

@@ -32,9 +32,7 @@ impl AgentTool for SessionStateTool {
     }
 
     fn description(&self) -> &str {
-        "Persist and retrieve key-value state scoped to the current session and a namespace. \
-         Use this to remember information across messages within a session. \
-         Operations: get, set, delete, list, clear."
+        "Session-scoped key-value storage. Operations: get, set, delete, list, clear."
     }
 
     fn parameters_schema(&self) -> Value {

@@ -652,12 +652,7 @@ impl AgentTool for ShowMapTool {
     }
 
     fn description(&self) -> &str {
-        "Show a map image to the user for one or more locations. Displays destination \
-         pins and an optional blue pin at the user's current location, plus clickable \
-         map links using the configured provider (Google Maps by default). Supports either a single \
-         destination via latitude/longitude or multiple destinations via points[]. Always \
-         pass user_latitude and user_longitude when available so the user can see both \
-         their position and destinations on the map."
+        "Show map image with destination pins and optional user location pin."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

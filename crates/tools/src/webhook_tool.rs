@@ -27,17 +27,7 @@ impl AgentTool for WebhookTool {
     }
 
     fn description(&self) -> &str {
-        "Manage webhook subscriptions. External services (GitHub, GitLab, Stripe, etc.) \
-         POST events to Moltis, which either runs an agent in response or forwards the \
-         event directly to a channel (deliver_only mode, zero LLM tokens).\n\n\
-         Actions:\n\
-         - list: List all webhooks\n\
-         - create: Create a new webhook endpoint\n\
-         - get: Get webhook details by ID\n\
-         - update: Update webhook settings\n\
-         - delete: Delete a webhook\n\
-         - profiles: List available source profiles\n\
-         - deliveries: View delivery history for a webhook"
+        "Manage webhook subscriptions. Actions: list, create, get, update, delete, profiles, deliveries."
     }
 
     fn parameters_schema(&self) -> Value {

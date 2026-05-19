@@ -364,10 +364,7 @@ impl AgentTool for SpawnAgentTool {
     }
 
     fn description(&self) -> &str {
-        "Spawn a sub-agent to handle a complex, multi-step task autonomously. \
-         The sub-agent runs its own agent loop with access to tools and returns \
-         the result when done. Use this to delegate tasks that require multiple \
-         tool calls or independent reasoning. Supports optional tool policy controls."
+        "Spawn sub-agent for autonomous multi-step tasks with tool access."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

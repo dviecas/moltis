@@ -215,9 +215,7 @@ impl AgentTool for GlobTool {
     }
 
     fn description(&self) -> &str {
-        "Find files matching a glob pattern. Results are sorted by modification \
-         time, most recent first. Respects .gitignore by default. Supports \
-         standard glob syntax (`*.rs`, `**/*.ts`, `src/**/*.{js,jsx}`)."
+        "Find files by glob pattern. Sorted by mod time, respects .gitignore."
     }
 
     fn parameters_schema(&self) -> Value {

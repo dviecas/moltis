@@ -376,10 +376,7 @@ impl AgentTool for WebFetchTool {
     }
 
     fn description(&self) -> &str {
-        "Fetch a web page URL and extract its content as readable text or markdown. \
-         Use this when you need to read the contents of a specific web page. \
-         The request is sent with the user's Accept-Language header, so pages \
-         are returned in the user's preferred language when available."
+        "Fetch web page URL and extract content as text or markdown."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

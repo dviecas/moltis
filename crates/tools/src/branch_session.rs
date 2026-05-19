@@ -30,9 +30,7 @@ impl AgentTool for BranchSessionTool {
     }
 
     fn description(&self) -> &str {
-        "Fork the current session into a new branch at a given message index. \
-         Messages up to fork_point are copied to the new session. \
-         The new session inherits the parent's model and project."
+        "Fork session at message index. Inherits parent's model and project."
     }
 
     fn parameters_schema(&self) -> Value {

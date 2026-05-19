@@ -52,8 +52,7 @@ impl AgentTool for WriteSkillFilesTool {
     }
 
     fn description(&self) -> &str {
-        "Write supplementary UTF-8 text files inside an existing personal skill directory. \
-         This tool is disabled by default and only appears when skills.enable_agent_sidecar_files is enabled."
+        "Write supplementary files to personal skill. Requires enable_agent_sidecar_files."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -177,9 +176,7 @@ impl AgentTool for PatchSkillTool {
     }
 
     fn description(&self) -> &str {
-        "Apply surgical find/replace patches to an existing personal skill's SKILL.md. \
-         More efficient than update_skill when fixing a few lines — avoids regenerating \
-         the entire body."
+        "Apply find/replace patches to skill SKILL.md."
     }
 
     fn parameters_schema(&self) -> Value {
