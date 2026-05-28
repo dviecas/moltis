@@ -26,11 +26,11 @@ export function OpenHandsAgentButton({ tenantId, onAgentSpawned }: OpenHandsAgen
 		<>
 			<button
 				type="button"
-				class="openhands-btn min-h-[40px] px-3 bg-[var(--surface2)] border border-[var(--border)] rounded-lg text-[var(--muted)] cursor-pointer disabled:opacity-40 disabled:cursor-default transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)] inline-flex items-center gap-1.5"
+				class="openhands-btn min-h-[36px] px-3 bg-[var(--surface)] border border-[var(--border)] rounded-[14px] text-[var(--muted)] cursor-pointer disabled:opacity-40 disabled:cursor-default transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text)] inline-flex items-center gap-1.5 text-sm"
 				onClick={openModal}
 				title="Spawn OpenHands agent to work on a repository"
 			>
-				<span class="icon icon-lg icon-openhands w-5 h-5" />
+				<span class="icon icon-lg icon-openhands w-4 h-4" />
 				<span>OpenHands</span>
 			</button>
 

@@ -638,7 +638,14 @@ impl AgentTool for CronTool {
     }
 
     fn description(&self) -> &str {
-        "Manage scheduled tasks (reminders, recurring jobs, cron schedules). Actions: status, list, add, update, remove, run, runs."
+        "Manage scheduled tasks (reminders, recurring jobs, cron schedules).\n\
+ \n\
+ For main conversation responses: sessionTarget \"main\" + payload.kind \"systemEvent\" + payload.text.\n\
+ For isolated background tasks: sessionTarget \"isolated\" + payload.kind \"agentTurn\" + payload.message.\n\
+ To deliver output to a channel: payload.deliver=true + payload.channel + payload.to (all three required, agentTurn only).\n\
+ \n\
+ Constraints: sessionTarget \"main\" requires \"systemEvent\"; sessionTarget \"isolated\" requires \"agentTurn\".\n\
+ Optional: payload.model, sandbox.enabled, sandbox.image."
     }
 
     fn parameters_schema(&self) -> Value {

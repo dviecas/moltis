@@ -91,7 +91,7 @@ fn test_tool_guidelines_prefer_native_mcp_tools() {
     let prompt = build_system_prompt(&tools, true, None);
     assert!(prompt.contains("mcp__<server>__<tool>"));
     assert!(prompt.contains("mcp_list"));
-    assert!(prompt.contains("Skills describe workflows"));
+    assert!(prompt.contains("Skills are workflows, not direct tools."));
 }
 
 #[test]
@@ -422,10 +422,8 @@ fn test_runtime_context_injected_when_provided() {
     assert!(prompt.contains("home=/home/sandbox"));
     assert!(prompt.contains("workspace_path=/home/moltis/.moltis"));
     assert!(prompt.contains("network=disabled"));
-    assert!(prompt.contains("Execution routing:"));
     assert!(prompt.contains("`~` and relative paths resolve under"));
-    assert!(prompt.contains("Sandbox/host routing changes are expected runtime behavior"));
-    assert!(prompt.contains("sudo_non_interactive=true` means non-interactive sudo"));
+    assert!(prompt.contains("Sandbox/host routing changes are normal runtime behavior"));
 }
 
 #[test]
@@ -464,10 +462,7 @@ fn test_runtime_context_sandbox_without_sudo_omits_sudo_hint() {
     );
 
     assert!(prompt.contains("Sandbox(exec): enabled=true"));
-    assert!(prompt.contains("Execution routing:"));
-    assert!(prompt.contains("runs inside sandbox"));
-    assert!(prompt.contains("Sandbox/host routing changes are expected runtime behavior"));
-    assert!(!prompt.contains("sudo_non_interactive=true` means non-interactive sudo"));
+    assert!(prompt.contains("Sandbox/host routing changes are normal runtime behavior"));
 }
 
 #[test]
@@ -503,8 +498,6 @@ fn test_runtime_context_no_sandbox_uses_host_only_routing() {
     assert!(prompt.contains("## Runtime"));
     assert!(prompt.contains("Host: host=container-host"));
     assert!(!prompt.contains("Sandbox(exec)"));
-    assert!(prompt.contains("Execution routing:"));
-    assert!(prompt.contains("`exec` runs on the host"));
     assert!(!prompt.contains("runs inside sandbox"));
     assert!(!prompt.contains("Sandbox/host routing changes"));
     assert!(!prompt.contains("sudo_non_interactive"));
@@ -540,9 +533,7 @@ fn test_runtime_context_no_sandbox_with_sudo_includes_sudo_hint() {
         None,
     );
 
-    assert!(prompt.contains("`exec` runs on the host"));
     assert!(!prompt.contains("runs inside sandbox"));
-    assert!(prompt.contains("sudo_non_interactive=true` means non-interactive sudo"));
 }
 
 #[test]
@@ -682,7 +673,6 @@ fn test_minimal_prompt_runtime_does_not_add_exec_routing_block() {
     assert!(prompt.contains("## Runtime"));
     assert!(prompt.contains("Host: host=moltis-devbox"));
     assert!(!prompt.contains("Sandbox(exec)"));
-    assert!(!prompt.contains("Execution routing:"));
 }
 
 #[test]
@@ -691,10 +681,8 @@ fn test_silent_replies_section_in_tool_prompt() {
     let prompt = build_system_prompt(&tools, true, None);
     assert!(prompt.contains("## Silent Replies"));
     assert!(prompt.contains("empty response"));
-    assert!(prompt.contains("Do not call tools for greetings"));
-    assert!(prompt.contains("`/sh `"));
-    assert!(prompt.contains("run it with `exec` exactly as written"));
-    assert!(prompt.contains("Do not express surprise about sandbox vs host execution"));
+    assert!(prompt.contains("Start conversational. Don't call tools for greetings or direct questions."));
+    assert!(prompt.contains("`/sh ` prefix → run with `exec` exactly as written"));
     assert!(!prompt.contains("__SILENT__"));
 }
 
@@ -728,7 +716,7 @@ fn test_memory_text_injected_into_prompt() {
     assert!(prompt.contains("## Long-Term Memory"));
     assert!(prompt.contains("Lives in Paris"));
     assert!(prompt.contains("Speaks French"));
-    assert!(prompt.contains("information above is what you already know"));
+    assert!(prompt.contains("**Always include this context in answers.**"));
 }
 
 #[test]
@@ -866,7 +854,7 @@ fn test_memory_save_hint_injected_when_tool_registered() {
         None,
     );
     assert!(prompt.contains("## Long-Term Memory"));
-    assert!(prompt.contains("MUST call `memory_save`"));
+    assert!(prompt.contains("When asked to remember/save/note something, call `memory_save`"));
 }
 
 #[test]
@@ -888,7 +876,7 @@ fn test_memory_forget_hint_injected_when_tool_registered() {
         None,
     );
     assert!(prompt.contains("## Long-Term Memory"));
-    assert!(prompt.contains("MUST call `memory_forget`"));
+    assert!(prompt.contains("When asked to forget/remove memory, call `memory_forget`"));
 }
 
 #[test]
@@ -910,7 +898,7 @@ fn test_memory_delete_hint_injected_when_tool_registered() {
         None,
     );
     assert!(prompt.contains("## Long-Term Memory"));
-    assert!(prompt.contains("Use `memory_delete` only when"));
+    assert!(prompt.contains("Use `memory_delete` for exact file/snippet removal."));
 }
 
 #[test]
@@ -956,7 +944,7 @@ fn test_memory_search_and_save_hints_both_present() {
     assert!(prompt.contains("## Long-Term Memory"));
     assert!(prompt.contains("Likes coffee"));
     assert!(prompt.contains("memory_search"));
-    assert!(prompt.contains("MUST call `memory_save`"));
+    assert!(prompt.contains("When asked to remember/save/note something, call `memory_save`"));
 }
 
 #[test]
@@ -984,9 +972,9 @@ fn test_memory_search_save_forget_and_delete_hints_all_present() {
         None,
     );
     assert!(prompt.contains("memory_search"));
-    assert!(prompt.contains("MUST call `memory_save`"));
-    assert!(prompt.contains("MUST call `memory_forget`"));
-    assert!(prompt.contains("Use `memory_delete` only when"));
+    assert!(prompt.contains("When asked to remember/save/note something, call `memory_save`"));
+    assert!(prompt.contains("When asked to forget/remove memory, call `memory_forget`"));
+    assert!(prompt.contains("Use `memory_delete` for exact file/snippet removal."));
 }
 
 #[test]

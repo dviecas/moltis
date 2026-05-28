@@ -27,7 +27,11 @@ impl AgentTool for WebhookTool {
     }
 
     fn description(&self) -> &str {
-        "Manage webhook subscriptions. Actions: list, create, get, update, delete, profiles, deliveries."
+        "Manage webhook subscriptions. External services POST events to Moltis.\n\
+ Actions: list, create, get, update, delete, profiles, deliveries.\n\
+ Modes: agent runs the event (default) or deliver_only (forward to channel, zero LLM tokens).\n\
+ Source profiles: generic, github, gitlab, linear, pagerduty, sentry, stripe.\n\
+ Auth modes: none, bearer, static_header, github_hmac_sha256, gitlab_token, stripe_webhook_signature, sentry_webhook_signature, linear_webhook_signature, pagerduty_v2_signature."
     }
 
     fn parameters_schema(&self) -> Value {

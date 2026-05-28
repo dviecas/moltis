@@ -8560,6 +8560,7 @@ dependencies = [
  "moltis-skills",
  "moltis-tools",
  "portable-pty",
+ "reqwest 0.13.2",
  "secrecy 0.8.0",
  "serde",
  "serde_json",

@@ -98,6 +98,7 @@ pub(crate) struct GonData {
     update: moltis_gateway::update_check::UpdateAvailability,
     sandbox: SandboxGonInfo,
     routes: SpaRoutes,
+    backend_url: String,
     started_at: u64,
     /// Whether an OpenClaw installation was detected (for import UI).
     openclaw_detected: bool,
@@ -711,6 +712,7 @@ pub(crate) async fn build_gon_data(gw: &GatewayState) -> GonData {
             Some(store) => store.has_password().await.unwrap_or(false),
             None => false,
         },
+        backend_url: "/api/mcp".to_string(),
         #[cfg(feature = "vault")]
         vault_status: {
             if let Some(ref vault) = gw.vault {

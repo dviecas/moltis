@@ -164,7 +164,9 @@ impl AgentTool for BrowserTool {
     }
 
     fn description(&self) -> &str {
-        "Interactive browser automation. Actions: navigate, screenshot, snapshot, click, type, scroll, evaluate, wait, close."
+        "Interactive browser automation. Actions: navigate, screenshot, snapshot, click, type, scroll, evaluate, wait, close.\n\
+ Session auto-tracked per chat. Workflow: navigate → snapshot (get refs) → click/ref_ (interact) → screenshot (capture) → close.\n\
+ Browser options: auto, chrome, chromium, edge, brave, opera, vivaldi, arc, obscura, lightpanda."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

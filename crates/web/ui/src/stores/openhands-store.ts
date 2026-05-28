@@ -38,7 +38,9 @@ export async function spawnAgent(request: SpawnAgentRequest): Promise<OpenHandsA
 	error.value = null;
 
 	try {
-		const response = await fetch("/api/mcp", {
+		// Use backend URL from environment variable or default to relative path
+		const backendUrl = (window as any).__MOLTIS__?.backend_url || "/api/mcp";
+		const response = await fetch(backendUrl, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",

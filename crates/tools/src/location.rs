@@ -281,7 +281,11 @@ impl moltis_agents::tool_registry::AgentTool for LocationTool {
     }
 
     fn description(&self) -> &str {
-        "Get user coordinates and place name. Requires permission. Precision: precise (GPS) or coarse (city-level)."
+        "Get user coordinates and place name. Requires user permission via browser popup.\n\
+ IMPORTANT: For searches and map queries, use numeric lat/lng (e.g. \"lunch near 37.76,-122.42\") — \
+ place names are too imprecise. Use place_short only when speaking aloud to the user.\n\
+ Use show_map to display map; always pass user coordinates as user_latitude/user_longitude.\n\
+ Precision: \"precise\" (default, GPS-level) or \"coarse\" (city-level, faster)."
     }
 
     fn parameters_schema(&self) -> serde_json::Value {

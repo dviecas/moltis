@@ -20,6 +20,7 @@ use {
 use crate::templates::{build_nav_counts, onboarding_completed};
 
 const MCP_LIST_FAILED: &str = "MCP_LIST_FAILED";
+const MCP_PROXY_FAILED: &str = "MCP_PROXY_FAILED";
 const IMAGE_CACHE_DELETE_FAILED: &str = "IMAGE_CACHE_DELETE_FAILED";
 const IMAGE_CACHE_PRUNE_FAILED: &str = "IMAGE_CACHE_PRUNE_FAILED";
 const SANDBOX_CHECK_PACKAGES_FAILED: &str = "SANDBOX_CHECK_PACKAGES_FAILED";
@@ -552,6 +553,138 @@ pub async fn api_mcp_handler(State(state): State<AppState>) -> impl IntoResponse
             MCP_LIST_FAILED,
             e.to_string(),
         ),
+    }
+}
+
+/// Server-side proxy: forwards JSON-RPC requests from the browser to the
+/// Go backend via the Docker-internal `BRIDGE_URL`.  This avoids exposing
+/// the Docker hostname to the browser (CSP / DNS issues).
+pub async fn api_mcp_proxy_handler(Json(mut body): Json<serde_json::Value>) -> impl IntoResponse {
+    let bridge_url = std::env::var("BRIDGE_URL")
+        .unwrap_or_else(|_| "http://backend:8080/api/mcp".to_string());
+    let token = std::env::var("MOLTY_PROXY_TOKEN").unwrap_or_default();
+
+    // Override tenant_id in the JSON-RPC arguments with the container's
+    // TENANT_ID env var.  The frontend sends the Moltis session key
+    // (e.g. "default"), but the Go backend expects the subdomain ID
+    // (e.g. "myworkspace") that was set during provisioning.
+    if let Ok(tenant_id) = std::env::var("TENANT_ID") {
+        if let Some(params) = body.get_mut("params").and_then(|p| p.as_object_mut()) {
+            if let Some(arguments) = params.get_mut("arguments").and_then(|a| a.as_object_mut()) {
+                arguments.insert(
+                    "tenant_id".to_string(),
+                    serde_json::Value::String(tenant_id),
+                );
+            }
+        }
+    }
+
+    let client = reqwest::Client::new();
+    match client
+        .post(&bridge_url)
+        .header("X-Molty-Token", &token)
+        .json(&body)
+        .send()
+        .await
+    {
+        Ok(resp) => {
+            let status = StatusCode::from_u16(resp.status().as_u16())
+                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            match resp.bytes().await {
+                Ok(bytes) => (
+                    status,
+                    [("content-type", "application/json")],
+                    bytes.to_vec(),
+                )
+                    .into_response(),
+                Err(e) => api_error_response(
+                    StatusCode::BAD_GATEWAY,
+                    MCP_PROXY_FAILED,
+                    e.to_string(),
+                ),
+            }
+        }
+        Err(e) => api_error_response(
+            StatusCode::BAD_GATEWAY,
+            MCP_PROXY_FAILED,
+            e.to_string(),
+        ),
+    }
+}
+
+/// Receives agent progress events from the Go backend and injects
+/// them as assistant messages into the user's chat session.
+/// Auth: X-Molty-Token header (same token as MCP proxy).
+pub async fn api_agent_events_handler(
+    headers: axum::http::HeaderMap,
+    State(state): State<AppState>,
+    body: axum::body::Bytes,
+) -> impl IntoResponse {
+    use axum::http::StatusCode;
+
+    // Validate X-Molty-Token
+    let expected_token = std::env::var("MOLTY_PROXY_TOKEN").unwrap_or_default();
+    let provided_token = headers
+        .get("X-Molty-Token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    if expected_token.is_empty() || provided_token != expected_token {
+        return (StatusCode::UNAUTHORIZED, "Invalid or missing X-Molty-Token").into_response();
+    }
+
+    // Parse request body
+    #[derive(serde::Deserialize)]
+    struct AgentEventRequest {
+        session_key: Option<String>,
+        text: String,
+    }
+
+    let req: AgentEventRequest = match serde_json::from_slice(&body) {
+        Ok(r) => r,
+        Err(e) => {
+            return (StatusCode::BAD_REQUEST, format!("Invalid JSON: {}", e)).into_response();
+        }
+    };
+
+    let session_key = req.session_key.unwrap_or_else(|| "main".to_string());
+
+    // Build JSON-RPC request for chat.send
+    let rpc_body = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "chat.send",
+        "params": {
+            "text": req.text,
+            "_session_key": session_key,
+        }
+    });
+
+    // Call ourselves (localhost) on the JSON-RPC endpoint
+    let client = reqwest::Client::new();
+    let port = std::env::var("MOLTIS_PORT").unwrap_or_else(|_| "13131".to_string());
+    let url = format!("http://127.0.0.1:{}/api/rpc", port);
+
+    match client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .body(serde_json::to_vec(&rpc_body).unwrap_or_default())
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            (StatusCode::OK, "ok").into_response()
+        }
+        Ok(resp) => {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            warn!("chat.send failed: {} {}", status, body);
+            (StatusCode::INTERNAL_SERVER_ERROR, format!("chat.send failed: {}", status)).into_response()
+        }
+        Err(e) => {
+            warn!("Failed to call chat.send: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed: {}", e)).into_response()
+        }
     }
 }
 

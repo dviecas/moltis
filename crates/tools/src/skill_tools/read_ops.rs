@@ -92,7 +92,9 @@ impl AgentTool for ReadSkillTool {
     }
 
     fn description(&self) -> &str {
-        "Load skill content or linked files (references/, templates/, assets/, scripts/)."
+        "Load a skill's full content or access its linked files. Call with just 'name' to get SKILL.md body \
+ plus available sidecar files. Call again with file_path (e.g. \"references/api.md\") to read those. \
+ Use of skill names from <available_skills> system-prompt block."
     }
 
     fn parameters_schema(&self) -> Value {

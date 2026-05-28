@@ -26,11 +26,11 @@ const PROJECT_CONTEXT_MAX_CHARS: usize = 8_000;
 const TOOL_GUIDELINES: &str = concat!(
     "## Guidelines\n\n",
     "- Start conversational. Don't call tools for greetings or direct questions.\n",
-    "- Use calc for arithmetic, exec for shell tasks, browser for web pages.\n",
-    "- Run `/sh` commands with exec exactly as written.\n",
-    "- Use MCP tools directly. Skills require `read_skill` first.\n",
-    "- Briefly state action before tool calls. Execute multi-step tasks sequentially.\n",
-    "- Confirm destructive operations first. Don't suggest disabling sandbox.\n",
+    "- `/sh ` prefix → run with `exec` exactly as written.\n",
+    "- Connected MCP servers → use `mcp__<server>__<tool>` directly; `mcp_list`/`mcp_status` only to check availability.\n",
+    "- Skills are workflows, not direct tools. Load with `read_skill(name)` first.\n",
+    "- State intent before tool calls. Execute multi-step tasks one step at a time.\n",
+    "- Confirm destructive operations. Don't suggest disabling sandbox.\n",
     "- Summarize tool outcomes; UI shows raw output.\n\n",
     "## Silent Replies\n\n",
     "Return empty response when nothing meaningful to add.\n",
@@ -45,6 +45,11 @@ const NODE_ROUTING_GUIDANCE: &str = "\
 - When nodes are connected, the `exec` tool accepts an optional `node` parameter to target a specific node.\n\
 - Omitting `node` runs on the session's default node (shown as [default: ...] above), or locally if none is set.\n\
 - Use `nodes_list` or `nodes_describe` to check live telemetry (CPU, memory, disk) before picking targets for resource-intensive tasks.\n\n";
+
+const EXEC_ROUTING_SANDBOX: &str = "\
+- In sandbox mode, `~` and relative paths resolve under sandbox home (usually /home/sandbox), not host paths.\n\
+- workspace_path is mounted read-only in sandbox. For memory mutations, use memory_save/memory_forget/memory_delete.\n\
+- Sandbox/host routing changes are normal runtime behavior.\n";
 
 /// Build the system prompt for an agent run, including available tools.
 pub fn build_system_prompt(
@@ -430,10 +435,13 @@ fn append_runtime_section(
         prompt.push_str(&line);
         prompt.push('\n');
     }
-    let _has_sandbox = sandbox_line.is_some();
+    let has_sandbox = sandbox_line.is_some();
     if let Some(line) = sandbox_line {
         prompt.push_str(&line);
         prompt.push('\n');
+    }
+    if has_sandbox {
+        prompt.push_str(EXEC_ROUTING_SANDBOX);
     }
     let has_nodes = nodes_line.is_some();
     if let Some(line) = nodes_line {
@@ -533,17 +541,24 @@ fn append_memory_section(
         prompt.push_str("\n\n**Always include this context in answers.**\n");
     }
     if has_memory_search {
-        prompt.push_str("\n**Always search memory before claiming you don't know something.**\n");
+        prompt.push_str(concat!(
+            "\nUse `memory_search` to find details from memory files and past session history. ",
+            "**Always search before claiming you don't know something.**\n"
+        ));
     }
     if has_memory_save {
         prompt.push_str(concat!(
-            "\n**Call `memory_save` to persist user requests.** ",
-            "Use MEMORY.md for core facts (short, loaded every conversation). ",
-            "Use memory/<topic>.md for detailed notes (searched only).\n",
+            "\n**When asked to remember/save/note something, call `memory_save` to persist it.** ",
+            "Do not just acknowledge — without calling the tool, info is lost after session.\n",
+            "MEMORY.md = core identity facts only (short, loaded every conversation). ",
+            "memory/<topic>.md = everything else (detailed notes, project context, decisions).\n",
         ));
     }
     if has_memory_forget {
-        prompt.push_str("\n**Call `memory_forget` to forget/remove memory.**\n");
+        prompt.push_str(concat!(
+            "\n**When asked to forget/remove memory, call `memory_forget`** — it searches for matching chunk and deletes it.\n",
+            "Use `memory_delete` only for exact file+snippet removal or deleting whole memory files.\n"
+        ));
     }
     if has_memory_delete {
         prompt.push_str("\nUse `memory_delete` for exact file/snippet removal.\n");
